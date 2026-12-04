@@ -1,11 +1,11 @@
 {
-    "version":  "0.1.6",
-    "notes":  "Hype 0.1.6: live viewer profile pictures in chat, gift feeds, top gifters/likers, alerts and the event console, with an initial-based fallback.",
-    "pub_date":  "2026-12-04T21:25:01Z",
+    "version":  "0.1.7",
+    "notes":  "Hype 0.1.7: studio visual refresh with new display type, colour-coded icons, aurora motion, polished overlay panels, event-coloured alerts and a live goal sheen.",
+    "pub_date":  "2026-12-04T21:42:26Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUJLVkRuaVJXL2JWSHVvKzlkaHFzMVZ1eGRsQXVOY05YUCtDT1hQSFpBWm5QUjVQaDRtRVhqWHZxcjIxTlBYVmNadEhjVm1MdG40eVNIWnFtWlpCMndnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDE5NDgxCWZpbGU6SHlwZV8wLjEuNl94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4xLjYKVXd0bEdWaHliWjdEL0N1ZVRtb1dKNlhjaXRKKzN1cFdOU2c1NkhzdDBqS01Qa1lBdHcrc3BmaE1EZ2RTNHlOTDJ0bElmRjFmMEh4aXhQM0RwZ09uQUE9PQo=",
-                                             "url":  "https://github.com/KelboLive/hype/releases/download/v0.1.6/Hype_0.1.6_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZU45bktnS1J2ZVJHYkE4U3RrMjRlWWNmR0VCdDRZczR5Yy82YitJMW4zU3BaS1Z4SVVvaFhsdmh6ZGNRRmNlMXZ5aWwvZUpVaGNZMERCVU1tcTFHYWdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDIwNTIyCWZpbGU6SHlwZV8wLjEuN194NjQtc2V0dXAuZXhlCXZlcnNpb246MC4xLjcKQURZUmd6eldSNndqSFVycmZFcThPOXFvQ3NFS3VQM0grWThhdmFrZVpVT1pCMkVzbDFDYVA2L3J6cUcvWEhVaEpHc0gzR3BCWXVjNExJaWZOMkZYQ1E9PQo=",
+                                             "url":  "https://github.com/KelboLive/hype/releases/download/v0.1.7/Hype_0.1.7_x64-setup.exe"
                                          }
                   }
 }
