@@ -32,6 +32,12 @@ https://creativecommons.org/publicdomain/zero/1.0/
 
 See `ui-preview/sounds/LICENSE.txt`.
 
+## Voices
+
+Text-to-speech uses the voices installed in Windows through the local SAPI speech
+engine. Hype does not bundle or redistribute voice models. The selected voice is
+only used on the machine where Hype is running.
+
 ## Gift art and catalog
 
 - **Gift catalog metadata** (gift names, IDs and coin values) is derived from

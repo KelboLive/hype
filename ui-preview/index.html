@@ -447,8 +447,15 @@
                         <button class="play" id="alert-voice-play" type="button" aria-label="Preview this voice" title="Preview this voice"><svg class="icon"><use href="#i-play"/></svg></button>
                       </div>
                     </div>
-                    <div class="field"><label data-tip="Use {user}, {gift} and {count} to insert live values.">Say</label><input class="input" id="tts-template" value="{user} sent {gift}!"></div>
+                    <div class="field"><label data-tip="Choose the Windows output or GoXLR fader used for this TTS action.">Output</label>
+                      <select class="select" id="tts-fader">
+                        <option value="settings">Use TTS default</option>
+                        <option value="default">Default Windows output</option>
+                        <option value="same-as-alerts">Same as alert fallback</option>
+                      </select>
+                    </div>
                   </div>
+                  <div class="field" style="margin-top:12px"><label data-tip="Use {user}, {gift}, {count} and {comment} to insert live values.">Say</label><input class="input" id="tts-template" value="{user} sent {gift}!"></div>
                 </div>
               </article>
 
@@ -1073,14 +1080,15 @@
         </div>
 
         <div class="card int">
-          <div class="card-head"><div class="int-title"><span class="int-icon goxlr">GO</span><h2>GoXLR and GoXLR Mini</h2></div><span class="pill off" id="goxlr-status">Preview</span></div>
-          <p class="muted">Point alerts and TTS at any fader, so the streamer's own fader controls the level.</p>
+          <div class="card-head"><div class="int-title"><span class="int-icon goxlr">GO</span><h2>GoXLR and GoXLR Mini</h2></div><span class="pill off" id="goxlr-status">Finding audio devices</span></div>
+          <p class="muted">Route engine TTS to a GoXLR fader. The physical fader then controls the level.</p>
           <div class="fields">
             <div class="grid-2">
-              <div class="field"><label>Alerts fader</label><select class="select" id="goxlr-alerts"><option>Same as this PC</option><option>System</option><option>Game</option><option>Chat</option><option>Music</option></select></div>
-              <div class="field"><label>TTS fader</label><select class="select" id="goxlr-tts"><option>Same as alerts</option><option>System</option><option>Game</option><option>Chat</option><option>Music</option></select></div>
+              <div class="field"><label>TTS fader</label><select class="select" id="goxlr-tts"><option value="same-as-alerts">Same as alert fallback</option><option value="default">Default Windows output</option></select></div>
+              <div class="field"><label>TTS voice</label><select class="select" id="goxlr-voice"><option value="">Windows default</option></select></div>
             </div>
-            <label class="check"><input type="checkbox" id="goxlr-duck">Duck the fader while TTS speaks</label>
+            <div class="field"><label>Alert fallback fader</label><select class="select" id="goxlr-alerts"><option value="default">Same as this PC</option></select></div>
+            <label class="check" style="opacity:.6"><input type="checkbox" id="goxlr-duck" disabled>Duck the fader while TTS speaks</label>
             <div class="field" id="goxlr-duck-row" hidden>
               <label style="display:flex;justify-content:space-between;gap:12px">Duck to <b id="goxlr-duck-value">40%</b></label>
               <input class="range" type="range" id="goxlr-duck-level" min="0" max="90" value="40">
@@ -1099,9 +1107,9 @@
                 </div>
               </div>
             </div>
-            <p class="item-sub" style="margin:0">Fader control and ducking use GoXLR Utility. Routing alone needs only the GoXLR driver.</p>
+            <p class="item-sub" style="margin:0" id="goxlr-audio-note">TTS routing works with the official GoXLR app. Ducking and fader automation need GoXLR Utility.</p>
           </div>
-          <div class="row"><button class="btn" id="goxlr-detect">Detect device</button><button class="btn" id="goxlr-test">Test on the alert fader</button></div>
+          <div class="row"><button class="btn" id="goxlr-detect">Refresh devices</button><button class="btn btn-primary" id="goxlr-tts-test">Test TTS</button></div>
         </div>
 
         <div class="card int">

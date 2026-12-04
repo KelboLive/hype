@@ -1,3 +1,5 @@
+pub mod audio;
+
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
@@ -26,6 +28,7 @@ use piratetok_live_rs::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use audio::AudioSettings;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     path::{Path, PathBuf},
@@ -49,6 +52,7 @@ pub struct Config {
     pub rules_path: PathBuf,
     pub layout_path: PathBuf,
     pub sounds_dir: PathBuf,
+    pub audio_path: PathBuf,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -330,6 +334,9 @@ struct AppState {
     layout: Mutex<Value>,
     sounds_dir: PathBuf,
     sounds: Mutex<Vec<Value>>,
+    audio_path: PathBuf,
+    audio: Mutex<AudioSettings>,
+    tts_lock: Mutex<()>,
     cooldowns: Mutex<HashMap<String, Instant>>,
     followers: Mutex<HashSet<String>>,
     like_milestones: Mutex<HashMap<String, i64>>,
@@ -362,6 +369,10 @@ impl AppState {
             .unwrap_or(Value::Null);
         let _ = std::fs::create_dir_all(&config.sounds_dir);
         let sounds = load_sounds_index(&config.sounds_dir);
+        let audio = std::fs::read_to_string(&config.audio_path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<AudioSettings>(&text).ok())
+            .unwrap_or_default();
 
         Arc::new(Self {
             username: config.username.clone(),
@@ -373,6 +384,9 @@ impl AppState {
             layout: Mutex::new(layout),
             sounds_dir: config.sounds_dir.clone(),
             sounds: Mutex::new(sounds),
+            audio_path: config.audio_path.clone(),
+            audio: Mutex::new(audio),
+            tts_lock: Mutex::new(()),
             cooldowns: Mutex::new(HashMap::new()),
             followers: Mutex::new(HashSet::new()),
             like_milestones: Mutex::new(HashMap::new()),
@@ -451,7 +465,7 @@ impl AppState {
         });
     }
 
-    fn emit_console(&self, event: Value) {
+    fn emit_console(self: &Arc<Self>, event: Value) {
         {
             let mut console = self.console.lock().unwrap();
             console.push_back(event.clone());
@@ -527,7 +541,17 @@ impl AppState {
         Ok(())
     }
 
-    fn run_rules(&self, event: &Value) {
+    fn replace_audio(&self, settings: AudioSettings) -> std::io::Result<()> {
+        if let Some(parent) = self.audio_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let text = serde_json::to_string_pretty(&settings)?;
+        std::fs::write(&self.audio_path, text)?;
+        *self.audio.lock().unwrap() = settings;
+        Ok(())
+    }
+
+    fn run_rules(self: &Arc<Self>, event: &Value) {
         let event_type = event.get("type").and_then(Value::as_str).unwrap_or("");
         if event_type.is_empty() {
             return;
@@ -782,7 +806,7 @@ impl AppState {
         true
     }
 
-    fn fire_rule(&self, rule: &Rule, event: &Value) {
+    fn fire_rule(self: &Arc<Self>, rule: &Rule, event: &Value) {
         let actions: Vec<Value> = rule
             .actions
             .iter()
@@ -806,6 +830,87 @@ impl AppState {
                 "context": event
             }
         }));
+
+        for action in rule
+            .actions
+            .iter()
+            .filter(|action| action.enabled && action.kind == "tts")
+        {
+            self.spawn_tts(action.config.clone(), event.clone());
+        }
+    }
+
+    fn spawn_tts(self: &Arc<Self>, config: Value, event: Value) {
+        let state = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let _guard = state.tts_lock.lock().unwrap();
+            match state.run_tts(&config, &event) {
+                Ok(()) => {
+                    state.broadcast_all(&json!({ "type": "tts-status", "ok": true }));
+                }
+                Err(error) => {
+                    eprintln!("[tts] {error}");
+                    state.broadcast_all(&json!({
+                        "type": "tts-status",
+                        "ok": false,
+                        "error": error
+                    }));
+                }
+            }
+        });
+    }
+
+    fn run_tts(&self, config: &Value, event: &Value) -> Result<(), String> {
+        let template = config
+            .get("template")
+            .or_else(|| config.get("text"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let text = render_tts_template(template, event);
+        if text.trim().is_empty() {
+            return Ok(());
+        }
+
+        let settings = self.audio.lock().unwrap().clone();
+        let requested_voice = config
+            .get("voice")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let voice = if requested_voice.is_empty()
+            || requested_voice
+                .to_ascii_lowercase()
+                .starts_with("use event default")
+            || requested_voice.eq_ignore_ascii_case("your voice")
+        {
+            settings.tts_voice.clone()
+        } else {
+            requested_voice.to_string()
+        };
+        let requested_device = config
+            .get("fader")
+            .and_then(Value::as_str)
+            .unwrap_or("settings");
+        let device = if requested_device == "settings" || requested_device.is_empty() {
+            audio::resolve_device_name(&settings, &settings.tts_device)
+        } else {
+            audio::resolve_device_name(&settings, requested_device)
+        };
+        let path = std::env::temp_dir().join(format!(
+            "hype-tts-{}.wav",
+            uuid::Uuid::new_v4().simple()
+        ));
+
+        let result = audio::synthesize_to_wav(
+            &text,
+            &voice,
+            settings.tts_rate,
+            settings.tts_volume,
+            &path,
+        )
+        .and_then(|_| audio::play_wav_on_device(&path, &device));
+        let _ = std::fs::remove_file(&path);
+        result
     }
 
     fn sample_event(&self, kind: &str) -> Value {
@@ -896,6 +1001,36 @@ fn user_json_min(user: Option<&UserIdentity>) -> Value {
         "nickname": nickname,
         "profilePictureUrl": user_avatar(user)
     })
+}
+
+fn render_tts_template(template: &str, event: &Value) -> String {
+    let user = event.get("user").cloned().unwrap_or_else(|| json!({}));
+    let name = user
+        .get("nickname")
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())
+        .or_else(|| user.get("uniqueId").and_then(Value::as_str))
+        .unwrap_or("Viewer");
+    let gift = event
+        .get("giftName")
+        .and_then(Value::as_str)
+        .unwrap_or("a gift");
+    let count = event
+        .get("repeatCount")
+        .and_then(Value::as_i64)
+        .or_else(|| event.get("totalLikeCount").and_then(Value::as_i64))
+        .unwrap_or(1);
+    let comment = event
+        .get("comment")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+
+    template
+        .replace("{user}", name)
+        .replace("{name}", name)
+        .replace("{gift}", gift)
+        .replace("{count}", &count.to_string())
+        .replace("{comment}", comment)
 }
 
 fn handle_chat(state: &Arc<AppState>, message: WebcastChatMessage) -> bool {
@@ -1628,6 +1763,116 @@ async fn api_sound_file(
     }
 }
 
+async fn api_audio(State(state): State<Arc<AppState>>) -> Response {
+    let settings = state.audio.lock().unwrap().clone();
+    let devices = tokio::task::spawn_blocking(audio::output_devices)
+        .await
+        .unwrap_or_else(|error| Err(error.to_string()));
+    let voices = tokio::task::spawn_blocking(audio::installed_voice_names)
+        .await
+        .unwrap_or_else(|error| Err(error.to_string()));
+    let goxlr_detected = devices
+        .as_ref()
+        .map(|devices| devices.iter().any(|device| device.is_goxlr))
+        .unwrap_or(false);
+
+    Json(json!({
+        "ok": true,
+        "settings": settings,
+        "devices": devices.as_ref().cloned().unwrap_or_default(),
+        "devicesError": devices.err(),
+        "voices": voices.as_ref().cloned().unwrap_or_default(),
+        "voicesError": voices.err(),
+        "goxlrDetected": goxlr_detected
+    }))
+    .into_response()
+}
+
+async fn api_audio_put(
+    State(state): State<Arc<AppState>>,
+    Json(settings): Json<AudioSettings>,
+) -> Response {
+    match state.replace_audio(settings.clone()) {
+        Ok(()) => Json(json!({ "ok": true, "settings": settings })).into_response(),
+        Err(error) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": error.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn api_tts_test(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<Value>,
+) -> Response {
+    let settings = state.audio.lock().unwrap().clone();
+    let text = body
+        .get("text")
+        .and_then(Value::as_str)
+        .unwrap_or("Hype text to speech test")
+        .trim()
+        .to_string();
+    if text.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "text is empty" })),
+        )
+            .into_response();
+    }
+
+    let voice = body
+        .get("voice")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| settings.tts_voice.clone());
+    let fader = body
+        .get("fader")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| settings.tts_device.clone());
+    let rate = body
+        .get("rate")
+        .and_then(Value::as_i64)
+        .map(|value| value.clamp(-10, 10) as i32)
+        .unwrap_or(settings.tts_rate);
+    let volume = body
+        .get("volume")
+        .and_then(Value::as_u64)
+        .map(|value| value.min(100) as u32)
+        .unwrap_or(settings.tts_volume);
+    let device = audio::resolve_device_name(&settings, &fader);
+
+    let state_for_task = state.clone();
+    let device_for_task = device.clone();
+    tokio::task::spawn_blocking(move || {
+        let _guard = state_for_task.tts_lock.lock().unwrap();
+        let path = std::env::temp_dir().join(format!(
+            "hype-tts-test-{}.wav",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let result = audio::synthesize_to_wav(&text, &voice, rate, volume, &path)
+            .and_then(|_| audio::play_wav_on_device(&path, &device_for_task));
+        let _ = std::fs::remove_file(&path);
+        if let Err(error) = &result {
+            eprintln!("[tts] {error}");
+        }
+        state_for_task.broadcast_all(&json!({
+            "type": "tts-status",
+            "ok": result.is_ok(),
+            "error": result.err(),
+            "device": device_for_task
+        }));
+    });
+
+    Json(json!({
+        "ok": true,
+        "queued": true,
+        "device": device
+    }))
+    .into_response()
+}
+
 async fn api_rules(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let rules = state.rules.lock().unwrap().clone();
     Json(json!({ "version": 1, "rules": rules }))
@@ -1880,6 +2125,8 @@ pub async fn run(config: Config, listener: std::net::TcpListener) -> anyhow::Res
         .route("/api/sounds", get(api_sounds).post(api_sounds_upload))
         .route("/api/sounds/{id}", delete(api_sounds_delete))
         .route("/media/sounds/{file}", get(api_sound_file))
+        .route("/api/audio", get(api_audio).put(api_audio_put))
+        .route("/api/tts/test", post(api_tts_test))
         .layer(DefaultBodyLimit::max(SOUND_MAX_BYTES + 1024 * 1024))
         .fallback(static_handler)
         .with_state(state);

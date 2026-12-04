@@ -585,6 +585,7 @@ function captureAction(type) {
   if (type === "tts") {
     return {
       voice: editorValue("alert-voice"),
+      fader: editorValue("tts-fader") || "settings",
       template: editorValue("tts-template")
     };
   }
@@ -709,6 +710,12 @@ function applyActionConfig(type, config) {
     }
     const template = document.getElementById("tts-template");
     if (template) template.value = config.template || "{user} sent {gift}!";
+    const fader = document.getElementById("tts-fader");
+    if (fader) {
+      const wanted = config.fader || "settings";
+      const match = [...fader.options].find(option => option.value === wanted);
+      fader.value = match ? wanted : "settings";
+    }
   }
 
   if (type === "wait") {
@@ -2185,12 +2192,19 @@ document.getElementById("test-voice").addEventListener("click", event => {
 
 const alertVoicePlay = document.getElementById("alert-voice-play");
 if (alertVoicePlay) {
-  alertVoicePlay.addEventListener("click", event => {
+  alertVoicePlay.addEventListener("click", async event => {
     event.preventDefault();
     const select = document.getElementById("alert-voice");
     let name = select.value;
-    if (name.startsWith("Use event default")) name = document.getElementById("voice-gifts").value || "Amy";
-    toggleVoice(name, labText());
+    if (name.startsWith("Use event default") || name === "Your voice") name = "";
+    const fader = editorValue("tts-fader") || "settings";
+    const text = (editorValue("tts-template") || "Hype text to speech preview.")
+      .replace(/\{user\}/g, "TestViewer")
+      .replace(/\{name\}/g, "TestViewer")
+      .replace(/\{gift\}/g, "Rose")
+      .replace(/\{count\}/g, "1")
+      .replace(/\{comment\}/g, "this is a test");
+    await testEngineTts(text, fader, name);
   });
 }
 
@@ -2255,28 +2269,135 @@ coinSlots.forEach(value => {
   bars.appendChild(bar);
 });
 
-// ---------- GoXLR ----------
+// ---------- GoXLR and engine audio routing ----------
 const goxlrStatus = document.getElementById("goxlr-status");
-let goxlrDevices = [];
+const goxlrTts = document.getElementById("goxlr-tts");
+const goxlrAlerts = document.getElementById("goxlr-alerts");
+const goxlrVoice = document.getElementById("goxlr-voice");
+const goxlrNote = document.getElementById("goxlr-audio-note");
+let audioDevices = [];
+let ttsVoices = [];
+let audioSettings = {
+  alertsDevice: "default",
+  ttsDevice: "same-as-alerts",
+  ttsVoice: "",
+  ttsRate: 0,
+  ttsVolume: 100
+};
 
-async function detectGoxlr() {
-  try {
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    goxlrDevices = devices.filter(d => d.kind === "audiooutput" && /goxlr/i.test(d.label));
-    if (goxlrDevices.length) {
-      goxlrStatus.textContent = "Connected";
-      goxlrStatus.classList.remove("off");
-      toast(goxlrDevices.length + " GoXLR outputs found");
-    } else {
-      goxlrStatus.textContent = "Preview";
-      goxlrStatus.classList.add("off");
-      toast("No GoXLR outputs detected. Labels may stay hidden until audio access is allowed.");
-    }
-  } catch (error) {
-    goxlrStatus.textContent = "Preview";
-    goxlrStatus.classList.add("off");
-    toast("Device listing is unavailable in this preview");
+function option(text, value) {
+  const item = document.createElement("option");
+  item.textContent = text;
+  item.value = value;
+  return item;
+}
+
+function fillDeviceSelect(select, firstOptions, includeDevices = true) {
+  if (!select) return;
+  const current = select.value;
+  select.innerHTML = "";
+  firstOptions.forEach(([text, value]) => select.appendChild(option(text, value)));
+  if (includeDevices) {
+    audioDevices.forEach(device => {
+      const label = device.isGoxlr ? device.name + " · GoXLR" : device.name + (device.isDefault ? " · default" : "");
+      select.appendChild(option(label, device.name));
+    });
   }
+  if ([...select.options].some(item => item.value === current)) select.value = current;
+}
+
+function syncAudioSelects() {
+  fillDeviceSelect(goxlrAlerts, [["Same as this PC", "default"]]);
+  fillDeviceSelect(goxlrTts, [
+    ["Same as alert fallback", "same-as-alerts"],
+    ["Default Windows output", "default"]
+  ]);
+  fillDeviceSelect(goxlrVoice, [["Windows default", ""]], false);
+  ttsVoices.forEach(name => goxlrVoice.appendChild(option(name, name)));
+  const actionFader = document.getElementById("tts-fader");
+  if (actionFader) {
+    fillDeviceSelect(actionFader, [
+      ["Use TTS default", "settings"],
+      ["Default Windows output", "default"],
+      ["Same as alert fallback", "same-as-alerts"]
+    ]);
+  }
+}
+
+function applyAudioSettings() {
+  if (goxlrAlerts) goxlrAlerts.value = audioSettings.alertsDevice || "default";
+  if (goxlrTts) goxlrTts.value = audioSettings.ttsDevice || "same-as-alerts";
+  if (goxlrVoice) goxlrVoice.value = audioSettings.ttsVoice || "";
+}
+
+async function loadAudioSettings(showToast = false) {
+  try {
+    const response = await fetch("/api/audio", { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const data = await response.json();
+    audioSettings = Object.assign(audioSettings, data.settings || {});
+    audioDevices = Array.isArray(data.devices) ? data.devices : [];
+    ttsVoices = Array.isArray(data.voices) ? data.voices : [];
+    syncAudioSelects();
+    applyAudioSettings();
+
+    const goxlrCount = audioDevices.filter(device => device.isGoxlr).length;
+    goxlrStatus.classList.remove("off");
+    if (goxlrCount) {
+      goxlrStatus.textContent = goxlrCount + " GoXLR output" + (goxlrCount === 1 ? "" : "s");
+      goxlrNote.textContent = "GoXLR outputs found. TTS plays through the selected fader, so the physical fader controls the level.";
+    } else {
+      goxlrStatus.textContent = "Audio ready";
+      goxlrNote.textContent = "No GoXLR outputs found. Connect the GoXLR, or choose another Windows output. Ducking and fader automation need GoXLR Utility.";
+    }
+    if (showToast) toast(goxlrCount ? goxlrCount + " GoXLR outputs found" : "Audio devices refreshed");
+  } catch (error) {
+    goxlrStatus.textContent = "Engine offline";
+    goxlrStatus.classList.add("off");
+    goxlrNote.textContent = "Start Hype from the installed app to list audio devices and route TTS.";
+    if (showToast) toast("The audio engine is not reachable");
+  }
+}
+
+async function saveAudioSettings() {
+  audioSettings = {
+    ...audioSettings,
+    alertsDevice: goxlrAlerts ? goxlrAlerts.value : audioSettings.alertsDevice,
+    ttsDevice: goxlrTts ? goxlrTts.value : audioSettings.ttsDevice,
+    ttsVoice: goxlrVoice ? goxlrVoice.value : audioSettings.ttsVoice
+  };
+  try {
+    await fetch("/api/audio", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(audioSettings)
+    });
+  } catch (error) {
+    toast("Could not save the audio routing");
+  }
+}
+
+async function testEngineTts(text, fader, voice) {
+  try {
+    const response = await fetch("/api/tts/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, fader, voice, rate: audioSettings.ttsRate, volume: audioSettings.ttsVolume })
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || !data.ok) {
+      throw new Error((data && data.error) || "HTTP " + response.status);
+    }
+    toast("TTS queued on " + (data.device === "default" ? "the default output" : data.device));
+    return true;
+  } catch (error) {
+    toast("TTS failed: " + error.message);
+    return false;
+  }
+}
+
+function detectGoxlr() {
+  return loadAudioSettings(true);
 }
 
 document.getElementById("goxlr-detect").addEventListener("click", event => {
@@ -2284,34 +2405,24 @@ document.getElementById("goxlr-detect").addEventListener("click", event => {
   detectGoxlr();
 });
 
-document.getElementById("goxlr-test").addEventListener("click", async event => {
+document.getElementById("goxlr-tts-test").addEventListener("click", event => {
   event.preventDefault();
-  if (!selectedSound || !selectedSound.url) {
-    toast("Choose an alert sound first");
-    return;
-  }
-  const fader = document.getElementById("goxlr-alerts").value;
-  if (fader === "Same as this PC") {
-    playSelected();
-    return;
-  }
-  const match = goxlrDevices.find(d => d.label.toLowerCase().includes(fader.toLowerCase()));
-  if (match) {
-    const audio = new Audio(selectedSound.url);
-    audio.volume = VOLUME;
-    if (audio.setSinkId) {
-      try { await audio.setSinkId(match.deviceId); } catch (e) { /* fall back to default */ }
-    }
-    audio.play().catch(() => toast("The browser blocked playback"));
-    toast("Playing on " + match.label);
-  } else {
-    toast("Would route to the " + fader + " fader (GoXLR)");
-  }
+  const voice = goxlrVoice.value || "";
+  const fader = goxlrTts.value || "same-as-alerts";
+  testEngineTts("Hype text to speech is online. This is the GoXLR routing test.", fader, voice);
 });
 
-document.getElementById("goxlr-alerts").addEventListener("change", event => {
-  toast(event.target.value === "Same as this PC" ? "Alerts use the default output" : "Alerts will use the " + event.target.value + " fader");
+[goxlrAlerts, goxlrTts, goxlrVoice].forEach(select => {
+  if (!select) return;
+  select.addEventListener("change", () => {
+    saveAudioSettings();
+    if (select === goxlrTts) {
+      toast(select.value === "same-as-alerts" ? "TTS follows the alert fallback" : select.value === "default" ? "TTS uses the default Windows output" : "TTS will play on " + select.value);
+    }
+  });
 });
+
+loadAudioSettings();
 
 document.getElementById("goxlr-duck").addEventListener("change", event => {
   const row = document.getElementById("goxlr-duck-row");

@@ -491,7 +491,7 @@
       if (run.cancelled) break;
       if (action.type === "alert") showAlert(action.config, run.context);
       else if (action.type === "sound") await playSound(action.config);
-      else if (action.type === "tts") await speak(action.config, run.context);
+      else if (action.type === "tts") { /* The Rust engine synthesizes and routes TTS. */ }
       else if (action.type === "wait") await wait((Number(action.config && action.config.seconds) || 0) * 1000);
     }
   }
