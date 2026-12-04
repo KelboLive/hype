@@ -1,11 +1,11 @@
 {
-    "version":  "0.1.7",
-    "notes":  "Hype 0.1.7: studio visual refresh with new display type, colour-coded icons, aurora motion, polished overlay panels, event-coloured alerts and a live goal sheen.",
-    "pub_date":  "2026-12-04T21:42:26Z",
+    "version":  "0.1.8",
+    "notes":  "Hype 0.1.8: engine-side TTS with Windows voices, per-action output routing and GoXLR fader support.",
+    "pub_date":  "2026-12-04T22:20:03Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZU45bktnS1J2ZVJHYkE4U3RrMjRlWWNmR0VCdDRZczR5Yy82YitJMW4zU3BaS1Z4SVVvaFhsdmh6ZGNRRmNlMXZ5aWwvZUpVaGNZMERCVU1tcTFHYWdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDIwNTIyCWZpbGU6SHlwZV8wLjEuN194NjQtc2V0dXAuZXhlCXZlcnNpb246MC4xLjcKQURZUmd6eldSNndqSFVycmZFcThPOXFvQ3NFS3VQM0grWThhdmFrZVpVT1pCMkVzbDFDYVA2L3J6cUcvWEhVaEpHc0gzR3BCWXVjNExJaWZOMkZYQ1E9PQo=",
-                                             "url":  "https://github.com/KelboLive/hype/releases/download/v0.1.7/Hype_0.1.7_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZU5IMEwyUXROWk83Mkt2TEVjYTluQmdNTE9GaXVHRXNodzJxTzcrQTc4cmhNQjVneWRHeVZyeUVDWEp1MWdwRC80RDE3T01tTThLRjNrSWZJOXZJeXdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDIyNzc5CWZpbGU6SHlwZV8wLjEuOF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4xLjgKZ3E2NE5meEwyak9KcTVSclZKTlYyaEYxdFBoODAxcXR6SFZRYllWMDdVL2VPcmhCWnQrV3FOQVAvMHhwcTNzaWtFM25XVHJUYnlhV3k2eDZLRWc4QlE9PQo=",
+                                             "url":  "https://github.com/KelboLive/hype/releases/download/v0.1.8/Hype_0.1.8_x64-setup.exe"
                                          }
                   }
 }
