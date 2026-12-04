@@ -1,11 +1,11 @@
 {
-    "version":  "0.1.8",
-    "notes":  "Hype 0.1.8: engine-side TTS with Windows voices, per-action output routing and GoXLR fader support.",
-    "pub_date":  "2026-12-04T22:20:03Z",
+    "version":  "0.1.9",
+    "notes":  "Hype 0.1.9: engine TTS with real Windows voice choices, GoXLR output routing and more robust audio device lookup.",
+    "pub_date":  "2026-12-04T22:24:04Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZU5IMEwyUXROWk83Mkt2TEVjYTluQmdNTE9GaXVHRXNodzJxTzcrQTc4cmhNQjVneWRHeVZyeUVDWEp1MWdwRC80RDE3T01tTThLRjNrSWZJOXZJeXdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDIyNzc5CWZpbGU6SHlwZV8wLjEuOF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4xLjgKZ3E2NE5meEwyak9KcTVSclZKTlYyaEYxdFBoODAxcXR6SFZRYllWMDdVL2VPcmhCWnQrV3FOQVAvMHhwcTNzaWtFM25XVHJUYnlhV3k2eDZLRWc4QlE9PQo=",
-                                             "url":  "https://github.com/KelboLive/hype/releases/download/v0.1.8/Hype_0.1.8_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUpmWFhCMysvR0F4S1p2aU92N0RDUndqYWRweTBhNVlKLzA5QkxXaEMvNnlGNDMraUdhZ29oSHpPNW9XZXpPeVRoZlBTc295ZFpWaVJiNTVPTXcrNndjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDIzMDM0CWZpbGU6SHlwZV8wLjEuOV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4xLjkKd0kvS3JXcEc4TlR1SURMN0gzQVU0RHdNNStabG11WjBmdE1nSG1Yd0VTYk83YWJqck5SaDZtMWc2MUlmdSt4Tys4NGRTM0pYZG1waWVRdHFEWGo3Q3c9PQo=",
+                                             "url":  "https://github.com/KelboLive/hype/releases/download/v0.1.9/Hype_0.1.9_x64-setup.exe"
                                          }
                   }
 }
