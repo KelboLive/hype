@@ -1,0 +1,7 @@
+/target/
+viewers.json
+rules.json
+layout.json
+rust-bridge.log
+rust-bridge.err
+rust-bridge.pid

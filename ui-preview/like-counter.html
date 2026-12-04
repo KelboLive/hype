@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Like counter</title>
+<style>
+  @font-face {
+    font-family: "Inter";
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("fonts/inter-latin.woff2") format("woff2");
+  }
+  @font-face {
+    font-family: "Space Grotesk";
+    font-style: normal;
+    font-weight: 500 700;
+    font-display: swap;
+    src: url("fonts/space-grotesk-latin.woff2") format("woff2");
+  }
+
+  :root {
+    --bg: #08090c;
+    --panel: rgba(19, 22, 29, 0.72);
+    --border: rgba(255, 255, 255, 0.08);
+    --text: #f2f4f8;
+    --muted: #9aa3b2;
+    --faint: #646d7d;
+    --rose: #fb7185;
+    --rose-deep: #e11d48;
+    --rose-grad: linear-gradient(135deg, #fda4af, #fb7185 45%, #f43f5e);
+    --teal: #2dd4bf;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font: 14px/1.55 "Inter", "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(900px 600px at 10% -10%, rgba(251, 113, 133, 0.12), transparent 60%),
+      radial-gradient(800px 600px at 96% 10%, rgba(139, 92, 246, 0.14), transparent 60%),
+      var(--bg);
+  }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 30px 26px 50px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin-bottom: 24px; }
+  .eyebrow { font: 600 11px/1 "Inter", sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+  h1 { font: 700 36px/1.1 "Space Grotesk", sans-serif; letter-spacing: -0.02em; margin: 0 0 8px; }
+  .lead { margin: 0; color: var(--muted); }
+  .controls { display: flex; gap: 8px; }
+  .btn {
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .btn:hover { background: rgba(255, 255, 255, 0.08); }
+  .btn.primary {
+    border: 0;
+    background: var(--rose-grad);
+    color: #2a050c;
+    font-weight: 700;
+    box-shadow: 0 10px 26px -10px rgba(244, 63, 94, 0.65);
+  }
+
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .tile { padding: 14px; border-radius: 20px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.025); backdrop-filter: blur(12px); }
+  .tile-head { display: flex; justify-content: space-between; align-items: center; padding: 0 4px 12px; }
+  .tile-head h2 { font: 600 14px "Space Grotesk", sans-serif; margin: 0; }
+  .tag { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; }
+
+  .stage {
+    position: relative;
+    aspect-ratio: 9 / 16;
+    border-radius: 16px;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background:
+      radial-gradient(70% 45% at 50% 20%, rgba(251, 113, 133, 0.12), transparent 65%),
+      radial-gradient(80% 55% at 50% 100%, rgba(139, 92, 246, 0.16), transparent 65%),
+      linear-gradient(180deg, #121a2c, #0a0d15);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  /* 1. Pulse chip */
+  .chip {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 10px 15px 10px 11px;
+    border-radius: 999px;
+    background: rgba(14, 16, 23, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(14px);
+    transition: transform 0.16s ease;
+  }
+  .chip.pulse { transform: scale(1.07); }
+  .heart-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--rose-grad);
+    color: #fff;
+    box-shadow: 0 0 18px rgba(244, 63, 94, 0.55);
+    flex: none;
+  }
+  .heart-badge svg { width: 17px; height: 17px; fill: currentColor; }
+  .chip-count { font: 700 21px/1 "Space Grotesk", sans-serif; letter-spacing: -0.02em; }
+  .chip-label { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-top: 3px; }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--rose); box-shadow: 0 0 10px rgba(251, 113, 133, 0.9); margin-left: 2px; animation: blink 2s infinite; }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+  /* 2. Goal bar */
+  .goal {
+    width: 100%;
+    max-width: 240px;
+    padding: 15px 16px 14px;
+    border-radius: 16px;
+    background: rgba(14, 16, 23, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(14px);
+  }
+  .goal-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-bottom: 10px; }
+  .goal-label { font: 600 9px/1 "Inter", sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+  .goal-count { font: 700 22px/1 "Space Grotesk", sans-serif; letter-spacing: -0.02em; white-space: nowrap; }
+  .goal-count small { font: 500 11px "Inter", sans-serif; color: var(--muted); letter-spacing: 0; }
+  .bar { position: relative; height: 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+  .bar i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--rose-grad);
+    box-shadow: 0 0 16px rgba(244, 63, 94, 0.5);
+    transition: width 0.25s ease;
+  }
+  .goal-foot { display: flex; justify-content: space-between; margin-top: 8px; font-size: 10px; color: var(--faint); }
+
+  /* 3. Burst */
+  .burst { position: relative; text-align: center; z-index: 2; }
+  .big-heart { position: relative; width: 54px; height: 54px; margin: 0 auto 6px; color: var(--rose); filter: drop-shadow(0 0 22px rgba(244, 63, 94, 0.65)); }
+  .big-heart svg { width: 100%; height: 100%; fill: currentColor; }
+  .burst-count { font: 700 42px/1 "Space Grotesk", sans-serif; letter-spacing: -0.03em; }
+  .burst-label { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+  .float-heart {
+    position: absolute;
+    bottom: 12%;
+    color: var(--rose);
+    opacity: 0;
+    animation: floatUp 2.6s ease-out forwards;
+    pointer-events: none;
+  }
+  .float-heart svg { width: 100%; height: 100%; fill: currentColor; }
+  @keyframes floatUp {
+    0% { opacity: 0; transform: translateY(0) scale(0.6) rotate(-8deg); }
+    15% { opacity: 0.9; }
+    100% { opacity: 0; transform: translateY(-280px) scale(1.15) rotate(10deg); }
+  }
+
+  .style-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 0 0 10px;
+  }
+  .style-bar .label { font-size: 12px; color: var(--muted); }
+  .seg {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.03);
+  }
+  .seg button {
+    padding: 7px 12px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .seg button.active {
+    background: rgba(251, 113, 133, 0.16);
+    color: var(--rose);
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px rgba(251, 113, 133, 0.35);
+  }
+  .style-note { margin: 0 2px 18px; font-size: 12px; color: var(--muted); }
+  .tile.selectable { cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+  .tile.selectable:hover { border-color: rgba(251, 113, 133, 0.35); }
+  .tile.selected {
+    border-color: rgba(251, 113, 133, 0.65);
+    box-shadow: 0 0 0 1px rgba(251, 113, 133, 0.35), 0 24px 44px -30px rgba(244, 63, 94, 0.5);
+  }
+  .tile.selected .tag { color: var(--rose); border-color: rgba(251, 113, 133, 0.45); }
+  .check { display: none; color: var(--rose); font-size: 12px; font-weight: 700; }
+  .tile.selected .check { display: inline; }
+
+  .note { margin: 18px 2px 0; font-size: 12px; color: var(--faint); }
+
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: 1fr; }
+    .stage { max-height: 560px; margin: 0 auto; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <p class="eyebrow">Overlay widget</p>
+      <h1>Like counter</h1>
+      <p class="lead">Three treatments for the same counter. Likes arrive live in this preview.</p>
+    </div>
+    <div class="controls">
+      <button class="btn primary" id="add">Add 100 likes</button>
+      <button class="btn" id="reset">Reset</button>
+    </div>
+  </header>
+
+  <div class="style-bar">
+    <span class="label">Style</span>
+    <div class="seg">
+      <button data-style="chip" class="active">Pulse chip</button>
+      <button data-style="goal">Goal bar</button>
+      <button data-style="burst">Big burst</button>
+      <button data-style="auto">Auto</button>
+    </div>
+  </div>
+  <p class="style-note" id="style-note">Using the Pulse chip on your overlay.</p>
+
+  <div class="grid">
+    <article class="tile selectable selected" data-style="chip">
+      <div class="tile-head"><h2>Pulse chip</h2><span class="tag">Compact</span><span class="check">✓</span></div>
+      <div class="stage">
+        <div class="chip" id="chip">
+          <span class="heart-badge"><svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span>
+          <div>
+            <div class="chip-count" id="chip-count">31,204</div>
+            <div class="chip-label">likes</div>
+          </div>
+          <span class="live-dot"></span>
+        </div>
+      </div>
+    </article>
+
+    <article class="tile selectable" data-style="goal">
+      <div class="tile-head"><h2>Goal bar</h2><span class="tag">Milestone</span><span class="check">✓</span></div>
+      <div class="stage">
+        <div class="goal">
+          <div class="goal-head">
+            <div class="goal-label">Like goal</div>
+            <div class="goal-count"><span id="goal-count">31,204</span> <small>/ 50,000</small></div>
+          </div>
+          <div class="bar"><i id="goal-fill" style="width:62%"></i></div>
+          <div class="goal-foot"><span id="goal-left">18,796 to go</span><span id="goal-pct">62%</span></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="tile selectable" data-style="burst">
+      <div class="tile-head"><h2>Big burst</h2><span class="tag">Hero</span><span class="check">✓</span></div>
+      <div class="stage" id="burst-stage">
+        <div class="burst">
+          <div class="big-heart"><svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></div>
+          <div class="burst-count" id="burst-count">31,204</div>
+          <div class="burst-label">likes this stream</div>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <p class="note">Likes come from TikTok's like events; big likes can also trigger a heart burst. This preview simulates them.</p>
+</div>
+
+<script>
+  const GOAL = 50000;
+  let likes = 31204;
+  let shown = 31204;
+
+  const chip = document.getElementById("chip");
+  const chipCount = document.getElementById("chip-count");
+  const goalCount = document.getElementById("goal-count");
+  const goalFill = document.getElementById("goal-fill");
+  const goalLeft = document.getElementById("goal-left");
+  const goalPct = document.getElementById("goal-pct");
+  const burstCount = document.getElementById("burst-count");
+  const burstStage = document.getElementById("burst-stage");
+
+  const fmt = n => Math.round(n).toLocaleString("en-US");
+
+  // ---------- Style choice ----------
+  const STYLE_NAMES = { chip: "Pulse chip", goal: "Goal bar", burst: "Big burst", auto: "Auto" };
+
+  function selectStyle(style, save = true) {
+    document.querySelectorAll(".seg button").forEach(button =>
+      button.classList.toggle("active", button.dataset.style === style)
+    );
+    document.querySelectorAll(".tile").forEach(tile =>
+      tile.classList.toggle("selected", tile.dataset.style === style)
+    );
+    const note = document.getElementById("style-note");
+    note.textContent = style === "auto"
+      ? "Auto: the pulse chip all stream, then a big burst at 5K, 10K and 25K likes."
+      : "Using the " + STYLE_NAMES[style] + " on your overlay.";
+    if (save) {
+      try { localStorage.setItem("like-style", style); } catch (e) { /* ignore */ }
+    }
+  }
+
+  document.querySelectorAll(".seg button").forEach(button =>
+    button.addEventListener("click", () => selectStyle(button.dataset.style))
+  );
+  document.querySelectorAll(".tile.selectable").forEach(tile =>
+    tile.addEventListener("click", () => selectStyle(tile.dataset.style))
+  );
+
+  const requestedStyle = new URLSearchParams(location.search).get("style");
+  let savedStyle = null;
+  try { savedStyle = localStorage.getItem("like-style"); } catch (e) { /* ignore */ }
+  const initialStyle = STYLE_NAMES[requestedStyle] ? requestedStyle : (STYLE_NAMES[savedStyle] ? savedStyle : "chip");
+  selectStyle(initialStyle, false);
+
+  function spawnHearts(n) {
+    const count = Math.min(5, 1 + Math.floor(n / 20));
+    for (let i = 0; i < count; i++) {
+      const heart = document.createElement("span");
+      heart.className = "float-heart";
+      const size = 14 + Math.random() * 22;
+      heart.style.width = size + "px";
+      heart.style.height = size + "px";
+      heart.style.left = 20 + Math.random() * 60 + "%";
+      heart.style.animationDelay = (Math.random() * 0.35).toFixed(2) + "s";
+      heart.style.animationDuration = (2.2 + Math.random() * 0.9).toFixed(2) + "s";
+      heart.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
+      burstStage.appendChild(heart);
+      heart.addEventListener("animationend", () => heart.remove());
+    }
+  }
+
+  function addLikes(n) {
+    likes += n;
+    if (n >= 10) spawnHearts(n);
+    chip.classList.add("pulse");
+    setTimeout(() => chip.classList.remove("pulse"), 160);
+  }
+
+  function render() {
+    chipCount.textContent = fmt(shown);
+    goalCount.textContent = fmt(shown);
+    burstCount.textContent = fmt(shown);
+    const pct = Math.min(100, (shown / GOAL) * 100);
+    goalFill.style.width = pct.toFixed(1) + "%";
+    goalPct.textContent = Math.round(pct) + "%";
+    goalLeft.textContent = fmt(Math.max(0, GOAL - shown)) + " to go";
+  }
+
+  function frame() {
+    shown += (likes - shown) * 0.16;
+    if (Math.abs(likes - shown) < 0.4) shown = likes;
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  document.getElementById("add").addEventListener("click", () => addLikes(100));
+  document.getElementById("reset").addEventListener("click", () => {
+    likes = 0;
+    shown = 0;
+    render();
+  });
+
+  setInterval(() => addLikes(1 + Math.floor(Math.random() * 14)), 1100);
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>

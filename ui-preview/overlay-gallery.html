@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overlay widgets</title>
+<style>
+  @font-face {
+    font-family: "Inter";
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("fonts/inter-latin.woff2") format("woff2");
+  }
+  @font-face {
+    font-family: "Space Grotesk";
+    font-style: normal;
+    font-weight: 500 700;
+    font-display: swap;
+    src: url("fonts/space-grotesk-latin.woff2") format("woff2");
+  }
+
+  :root {
+    --bg: #08090c;
+    --panel: rgba(19, 22, 29, 0.72);
+    --border: rgba(255, 255, 255, 0.08);
+    --text: #f2f4f8;
+    --muted: #9aa3b2;
+    --faint: #646d7d;
+    --accent: #2dd4bf;
+    --grad: linear-gradient(135deg, #5eead4, #22d3ee 45%, #818cf8);
+    --amber: #fbbf24;
+    --pink: #fb7185;
+    --violet: #a78bfa;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font: 14px/1.55 "Inter", "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(900px 600px at 8% -10%, rgba(45, 212, 191, 0.13), transparent 60%),
+      radial-gradient(800px 600px at 96% 6%, rgba(139, 92, 246, 0.15), transparent 60%),
+      var(--bg);
+  }
+
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 34px 28px 60px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 26px; }
+  .eyebrow { font: 600 11px/1 "Inter", sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+  h1 { font: 700 38px/1.1 "Space Grotesk", sans-serif; letter-spacing: -0.02em; margin: 0 0 8px; }
+  .lead { margin: 0; color: var(--muted); max-width: 60ch; }
+
+  .tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.04); }
+  .tab { padding: 7px 14px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+  .tab.active { background: rgba(255, 255, 255, 0.09); color: var(--text); font-weight: 600; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .tile {
+    display: flex;
+    flex-direction: column;
+    padding: 14px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.025);
+    backdrop-filter: blur(12px);
+  }
+  .tile-head { display: flex; align-items: center; gap: 9px; padding: 2px 4px 12px; }
+  .num { font: 600 11px "Space Grotesk", sans-serif; color: var(--faint); }
+  .tile-head h2 { font: 600 14px "Space Grotesk", sans-serif; margin: 0; flex: 1; }
+  .tag {
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+  }
+
+  .canvas {
+    position: relative;
+    flex: 1;
+    min-height: 264px;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    background:
+      radial-gradient(120% 90% at 18% 0%, rgba(45, 212, 191, 0.12), transparent 60%),
+      radial-gradient(100% 80% at 92% 100%, rgba(139, 92, 246, 0.16), transparent 60%),
+      radial-gradient(80% 70% at 70% 20%, rgba(34, 211, 238, 0.07), transparent 60%),
+      #0b0e15;
+  }
+  .canvas::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(180deg, transparent 55%, rgba(0, 0, 0, 0.28));
+  }
+
+  /* Shared bits */
+  .glass {
+    background: rgba(12, 15, 22, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.8);
+    backdrop-filter: blur(14px) saturate(140%);
+  }
+  .avatar {
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font: 700 11px "Space Grotesk", sans-serif;
+    background: linear-gradient(135deg, #5eead4, #818cf8);
+    color: #04120f;
+    flex: none;
+  }
+  .bar { position: relative; height: 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+  .bar i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--grad);
+    box-shadow: 0 0 18px rgba(34, 211, 238, 0.4);
+  }
+  .kicker { font: 600 9.5px/1 "Inter", sans-serif; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+
+  /* 01 Gift alert */
+  .alert-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+    border-radius: 18px;
+    max-width: 340px;
+  }
+  .alert-card::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: 19px;
+    padding: 1px;
+    background: linear-gradient(135deg, rgba(94, 234, 212, 0.7), rgba(129, 140, 248, 0.45), transparent 72%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+  .alert-art { position: relative; width: 78px; height: 78px; flex: none; display: grid; place-items: center; }
+  .alert-art .glow {
+    position: absolute;
+    inset: -12px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(253, 224, 71, 0.42), transparent 66%);
+  }
+  .alert-art img { position: relative; width: 66px; height: 66px; object-fit: contain; filter: drop-shadow(0 10px 20px rgba(253, 224, 71, 0.4)); }
+  .alert-title { font: 600 19px/1.25 "Space Grotesk", sans-serif; margin: 0; }
+  .alert-title b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .alert-sub { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+  .alert-card .kicker { color: var(--amber); }
+
+  /* 02 Follow */
+  .follow { display: flex; align-items: center; gap: 10px; padding: 10px 16px 10px 12px; border-radius: 999px; }
+  .follow .dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgba(52, 211, 153, 0.16); color: #6ee7b7; }
+  .follow b { color: #6ee7b7; }
+
+  /* 03 Goal */
+  .goal { width: 100%; max-width: 340px; padding: 15px 17px; border-radius: 16px; }
+  .goal-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 11px; }
+  .goal-count { font: 700 24px/1 "Space Grotesk", sans-serif; letter-spacing: -0.02em; }
+  .goal-count small { font: 500 12px "Inter", sans-serif; color: var(--muted); letter-spacing: 0; }
+  .goal .tip {
+    position: absolute;
+    right: 36%;
+    top: -4px;
+    width: 9px;
+    height: 18px;
+    border-radius: 999px;
+    background: #eafffb;
+    box-shadow: 0 0 18px #5eead4, 0 0 6px #fff;
+  }
+
+  /* 04 Chat */
+  .chat { width: 100%; max-width: 330px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { display: flex; gap: 9px; padding: 8px 10px; border-radius: 12px; background: rgba(12, 15, 22, 0.64); border: 1px solid rgba(255, 255, 255, 0.07); backdrop-filter: blur(10px); }
+  .msg .name { font-size: 12px; font-weight: 600; color: #7dd3fc; }
+  .msg p { margin: 1px 0 0; font-size: 12.5px; }
+  .badge { font-size: 9px; padding: 1px 6px; border-radius: 999px; border: 1px solid rgba(251, 191, 36, 0.3); background: rgba(251, 191, 36, 0.14); color: var(--amber); margin-left: 5px; vertical-align: 1px; }
+  .badge.vip { border-color: rgba(167, 139, 250, 0.35); background: rgba(167, 139, 250, 0.14); color: var(--violet); }
+
+  /* 05 Feed */
+  .feed { width: 100%; max-width: 330px; display: flex; flex-direction: column; gap: 6px; }
+  .feed-row { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 10px; background: rgba(12, 15, 22, 0.6); border: 1px solid rgba(255, 255, 255, 0.06); }
+  .feed-row img { width: 27px; height: 27px; object-fit: contain; }
+  .feed-who { font-size: 12px; color: var(--muted); }
+  .feed-who b { color: var(--text); font-weight: 600; }
+  .feed-amount { font: 600 12px "Space Grotesk", sans-serif; color: var(--amber); }
+
+  /* 06 Top gifters */
+  .top { width: 100%; max-width: 330px; border-radius: 16px; padding: 14px 16px; }
+  .top-row { display: grid; grid-template-columns: 22px 30px 1fr auto; gap: 9px; align-items: center; padding: 7px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+  .top-row:first-of-type { border-top: 0; }
+  .rank { font: 700 13px "Space Grotesk", sans-serif; color: var(--faint); text-align: center; }
+  .rank.r1 { color: var(--amber); }
+  .rank.r2 { color: #cbd5e1; }
+  .rank.r3 { color: #fb923c; }
+  .top-name { font-size: 12.5px; font-weight: 600; }
+  .top-coins { font: 600 12px "Space Grotesk", sans-serif; color: var(--muted); }
+  .top-row.first .top-coins { color: var(--amber); }
+
+  /* 07 Viewers */
+  .viewers { display: inline-flex; align-items: center; gap: 12px; padding: 9px 16px; border-radius: 999px; }
+  .viewers .eye { color: var(--accent); display: grid; place-items: center; }
+  .viewers b { font: 700 22px/1 "Space Grotesk", sans-serif; }
+  .viewers span { font-size: 11px; color: var(--muted); }
+  .spark { width: 70px; height: 24px; }
+
+  /* 08 Poll */
+  .poll { width: 100%; max-width: 340px; padding: 15px 17px; border-radius: 16px; }
+  .poll-q { margin: 0 0 4px; font: 600 15px "Space Grotesk", sans-serif; }
+  .opt { margin-top: 10px; }
+  .opt-head { display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 5px; color: var(--muted); }
+  .opt-head b { color: var(--text); }
+  .opt .bar { height: 8px; }
+  .poll .hint { margin: 12px 0 0; font-size: 10.5px; color: var(--faint); }
+  .poll .hint img { width: 14px; height: 14px; object-fit: contain; vertical-align: -3px; margin: 0 2px; }
+
+  /* 09 Timer */
+  .timer { text-align: center; padding: 18px 28px; border-radius: 20px; }
+  .timer .time { font: 700 38px/1 "Space Grotesk", sans-serif; letter-spacing: 0.01em; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .timer .sub { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+  .timer .sub b { color: var(--text); }
+
+  /* 10 Welcome */
+  .welcome { display: flex; align-items: center; gap: 12px; padding: 12px 18px 12px 12px; border-radius: 16px; }
+  .welcome .avatar { width: 38px; height: 38px; font-size: 14px; }
+  .welcome .title { font: 600 14px "Space Grotesk", sans-serif; white-space: nowrap; }
+  .welcome .sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .welcome .streak { margin-left: auto; white-space: nowrap; font: 700 11px "Space Grotesk", sans-serif; color: var(--accent); padding: 2px 8px; border-radius: 999px; background: rgba(45, 212, 191, 0.12); border: 1px solid rgba(45, 212, 191, 0.25); }
+
+  /* 11 Effect */
+  .fx { position: absolute; inset: 0; overflow: hidden; }
+  .fx .sky { position: absolute; inset: 0; background: linear-gradient(180deg, #101a2d 0%, #0a0d16 70%); }
+  .fx .rain {
+    position: absolute;
+    inset: -20%;
+    background: repeating-linear-gradient(104deg, rgba(148, 197, 255, 0.14) 0 1px, transparent 1px 26px);
+    opacity: 0.6;
+  }
+  .fx .bolt {
+    position: absolute;
+    left: 52%;
+    top: 4%;
+    width: 74px;
+    height: 210px;
+    background: linear-gradient(180deg, #ffffff, #7dd3fc 60%, #38bdf8);
+    clip-path: polygon(58% 0, 22% 52%, 46% 52%, 28% 100%, 82% 38%, 54% 38%);
+    filter: drop-shadow(0 0 26px rgba(56, 189, 248, 0.9));
+  }
+  .fx .halo { position: absolute; inset: 0; background: radial-gradient(60% 40% at 52% 26%, rgba(56, 189, 248, 0.28), transparent 70%); }
+  .fx .caption { position: absolute; left: 18px; bottom: 16px; font: 600 11px "Inter", sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255, 255, 255, 0.55); }
+
+  /* 12 Jar */
+  .mini-jar {
+    position: relative;
+    width: 168px;
+    height: 208px;
+    border-radius: 18px 18px 26px 26px;
+    border: 2px solid rgba(180, 255, 248, 0.5);
+    background: linear-gradient(180deg, rgba(140, 240, 235, 0.08), rgba(140, 240, 235, 0.16));
+    box-shadow: inset 0 0 24px rgba(180, 255, 248, 0.12), 0 24px 50px -20px rgba(0, 0, 0, 0.8);
+    overflow: hidden;
+  }
+  .mini-jar::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: -7px;
+    transform: translateX(-50%);
+    width: 164px;
+    height: 14px;
+    border-radius: 999px;
+    border: 2px solid rgba(220, 255, 252, 0.75);
+    background: rgba(220, 255, 252, 0.12);
+  }
+  .mini-jar::after {
+    content: "";
+    position: absolute;
+    left: 18px;
+    top: 16px;
+    bottom: 16px;
+    width: 14px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent);
+    filter: blur(3px);
+  }
+  .mini-jar img { position: absolute; width: 44px; height: 44px; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5)); }
+
+  /* Full overlay */
+  .full-wrap { display: flex; justify-content: center; }
+  .overlay {
+    position: relative;
+    width: 430px;
+    height: 764px;
+    border-radius: 28px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background:
+      radial-gradient(70% 40% at 50% 80%, rgba(45, 212, 191, 0.14), transparent 70%),
+      radial-gradient(60% 40% at 50% 40%, rgba(139, 92, 246, 0.16), transparent 70%),
+      linear-gradient(180deg, #141d33, #0b0e16);
+    box-shadow: 0 40px 100px -40px #000, inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+  .ov-goal { position: absolute; left: 22px; right: 22px; top: 22px; padding: 11px 13px; border-radius: 13px; background: rgba(12, 15, 22, 0.7); border: 1px solid rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px); }
+  .ov-goal .goal-count { font-size: 18px; }
+  .ov-goal .kicker { font-size: 8.5px; }
+  .ov-goal .bar { height: 7px; }
+  .ov-viewers { position: absolute; right: 22px; top: 124px; display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; background: rgba(12, 15, 22, 0.7); border: 1px solid rgba(255, 255, 255, 0.1); font: 700 13px "Space Grotesk", sans-serif; }
+  .ov-viewers svg { color: var(--accent); }
+  .ov-alert { position: absolute; left: 50%; top: 214px; width: 340px; transform: translateX(-50%); transform-origin: top center; }
+  .ov-chat { position: absolute; left: 18px; bottom: 26px; width: 200px; display: flex; flex-direction: column; gap: 6px; }
+  .ov-chat .msg { padding: 6px 8px; border-radius: 9px; }
+  .ov-chat .msg p { font-size: 11px; }
+  .ov-chat .msg .name { font-size: 10.5px; }
+  .ov-chat .avatar { width: 20px; height: 20px; font-size: 9px; }
+  .ov-jar { position: absolute; left: 50%; bottom: 206px; transform: translateX(-50%); }
+  .ov-jar .mini-jar { width: 140px; height: 168px; }
+  .ov-jar .mini-jar::before { width: 136px; }
+  .ov-jar .mini-jar img { width: 36px; height: 36px; }
+  .ov-top { position: absolute; left: 18px; top: 124px; width: 176px; padding: 9px 11px; border-radius: 12px; background: rgba(12, 15, 22, 0.66); border: 1px solid rgba(255, 255, 255, 0.08); font-size: 11px; }
+  .ov-top .kicker { font-size: 8.5px; margin-bottom: 5px; }
+  .ov-feed { position: absolute; right: 18px; bottom: 26px; width: 176px; display: flex; flex-direction: column; gap: 5px; }
+  .ov-feed .feed-row { padding: 5px 7px; grid-template-columns: 20px 1fr auto; }
+  .ov-feed .feed-row img { width: 19px; height: 19px; }
+  .ov-feed .feed-who, .ov-feed .feed-amount { font-size: 10px; }
+
+  @media (max-width: 1000px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <p class="eyebrow">Overlay family</p>
+      <h1>What your stream looks like</h1>
+      <p class="lead">Every widget shares the same glass, type and teal-to-indigo accent, so they feel like one set. Each can be a separate browser source, or live on one page.</p>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-tab="parts">Widgets</button>
+      <button class="tab" data-tab="full">Full overlay</button>
+    </div>
+  </header>
+
+  <section id="parts">
+    <div class="grid">
+      <article class="tile">
+        <div class="tile-head"><span class="num">01</span><h2>Gift alert</h2><span class="tag">Centre stage</span></div>
+        <div class="canvas">
+          <div class="alert-card glass">
+            <div class="alert-art"><span class="glow"></span><img src="gifts/lion.png" alt=""></div>
+            <div>
+              <p class="kicker">New gift</p>
+              <p class="alert-title">Kofi sent a <b>Lion</b></p>
+              <p class="alert-sub">×5 · 2,500 coins</p>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="tile">
+        <div class="tile-head"><span class="num">02</span><h2>Follow alert</h2><span class="tag">Compact</span></div>
+        <div class="canvas">
+          <div class="follow glass">
+            <span class="dot">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </span>
+            <span><b>ana</b> just followed</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="tile">
+        <div class="tile-head"><span class="num">03</span><h2>Goal bar</h2><span class="tag">Live counter</span></div>
+        <div class="canvas">
+          <div class="goal glass">
+            <div class="goal-head">
+              <div>
+                <p class="kicker">Like goal</p>
+                <div class="goal-count">31,204 <small>/ 50,000</small></div>
+              </div>
+              <span class="tag">62%</span>
+            </div>
+            <div class="bar"><i style="width:62%"></i><span class="tip"></span></div>
+          </div>
+        </div>
+      </article>
+
+      <article class="tile">
+        <div class="tile-head"><span class="num">04</span><h2>Chat</h2><span class="tag">Readable</span></div>
+        <div class="canvas">
+          <div class="chat">
+            <div class="msg"><span class="avatar">A</span><div><span class="name">ana</span><span class="badge vip">VIP</span><p>hello, first time here!</p></div></div>
+            <div class="msg"><span class="avatar" style="background:linear-gradient(135deg,#fbbf24,#fb7185)">Z</span><div><span class="name" style="color:#fda4af">zoe</span><p>that clutch was insane</p></div></div>
+            <div class="msg"><span class="avatar" style="background:linear-gradient(135deg,#a78bfa,#22d3ee)">K</span><div><span class="name" style="color:#c4b5fd">kofi</span><span class="badge">SUB</span><p>lion incoming 🦁</p></div></div>
+          </div>
+        </div>
+      </article>
+
+      <article class="tile">
+        <div class="tile-head"><span class="num">05</span><h2>Gift feed</h2><span class="tag">Recent</span></div>
+        <div class="canvas">
+          <div class="feed">
+            <div class="feed-row"><img src="gifts/lion.png" alt=""><span class="feed-who"><b>Kofi</b> sent a Lion</span><span class="feed-amount">500</span></div>
+            <div class="feed-row"><img src="gifts/rose.png" alt=""><span class="feed-who"><b>milo</b> sent Rose ×5</span><span class="feed-amount">5</span></div>
+            <div class="feed-row"><img src="gifts/galaxy.png" alt=""><span class="feed-who"><b>ana</b> sent a Galaxy</span><span class="feed-amount">3,400</span></div>
+            <div class="feed-row"><img src="gifts/heart.png" alt=""><span class="feed-who"><b>zoe</b> sent a Heart</span><span class="feed-amount">5</span></div>
+          </div>
+        </div>
+      </article>
+
+      <article class="tile">
+        <div class="tile-head"><span class="num">06</span><h2>Top gifters</h2><span class="tag">Leaderboard</span></div>
+        <div class="canvas">
+          <div class="top glass">
+            <p class="kicker">Top gifters this stream</p>
+            <div class="top-row first"><span class="rank r1">1</span><span class="avatar">K</span><span class="top-name">Kofi</span><span class="top-coins">4,010</span></div>
+            <div class="top-row"><span class="rank r2">2</span><span class="avatar" style="background:linear-gradient(135deg,#fbbf24,#fb7185)">M</span><span class="top-name">milo</span><span class="top-coins">2,150</span></div>
+            <div class="top-row"><span class="rank r3">3</span><span class="avatar" style="background:linear-gradient(135deg,#a78bfa,#22d3ee)">A</span><span class="top-name">ana</span><span class="top-coins">1,240</span></div>
+          </div>
+        </div>
+      </article>
+
+      <article class="tile">
+        <div class="tile-head"><span class="num">07</span><h2>Viewer count</h2><span class="tag">Always on</span></div>
+        <div class="canvas">
+          <div class="viewers glass">
+            <span class="eye">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </span>
+            <b>486</b>
+            <span>watching</span>
+            <svg class="spark" viewBox="0 0 70 24" preserveAspectRatio="none"><path d="M0 18 L8 15 L16 17 L24 11 L32 13 L40 8 L48 10 L56 5 L64 8 L70 4" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </div>
+      </article>
+
+      <article class="tile">
+        <div class="tile-head"><span class="num">08</span><h2>Gift vote</h2><span class="tag">Interactive</span></div>
+        <div class="canvas">
+          <div class="poll glass">
+            <p class="kicker">Vote with a gift</p>
+            <p class="poll-q">What should I play next?</p>
+            <div class="opt">
+              <div class="opt-head"><span>Elden Ring</span><b>65%</b></div>
+              <div class="bar"><i style="width:65%"></i></div>
+            </div>
+            <div class="opt">
+              <div class="opt-head"><span>Minecraft</span><b>35%</b></div>
+              <div class="bar"><i style="width:35%;background:linear-gradient(90deg,#f472b6,#fb7185)"></i></div>
+            </div>
+            <p class="hint"><img src="gifts/rose.png" alt=""> Elden Ring · <img src="gifts/galaxy.png" alt=""> Minecraft</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="tile">
+        <div class="tile-head"><span class="num">09</span><h2>Subathon timer</h2><span class="tag">Countdown</span></div>
+        <div class="canvas">
+          <div class="timer glass">
+            <p class="kicker">Subathon</p>
+            <div class="time">02:43:18</div>
+            <p class="sub"><b>+30s</b> per gift · <b>+5m</b> per sub</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="tile">
+        <div class="tile-head"><span class="num">10</span><h2>Welcome back</h2><span class="tag">Returning viewer</span></div>
+        <div class="canvas">
+          <div class="welcome glass">
+            <span class="avatar">M</span>
+            <div>
+              <div class="title">Welcome back, milo</div>
+              <div class="sub">5th stream in a row</div>
+            </div>
+            <span class="streak">5 day streak</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="tile">
+        <div class="tile-head"><span class="num">11</span><h2>Scene effect</h2><span class="tag">Likes</span></div>
+        <div class="canvas" style="padding:0">
+          <div class="fx">
+            <div class="sky"></div>
+            <div class="rain"></div>
+            <div class="halo"></div>
+            <div class="bolt"></div>
+            <div class="caption">Lightning for every like</div>
+          </div>
+        </div>
+      </article>
+
+      <article class="tile">
+        <div class="tile-head"><span class="num">12</span><h2>Gift jar</h2><span class="tag">Physics</span></div>
+        <div class="canvas">
+          <div class="mini-jar">
+            <img src="gifts/unicorn-fantasy.png" alt="" style="left:16px;bottom:72px">
+            <img src="gifts/rose.png" alt="" style="left:54px;bottom:30px;width:36px;height:36px">
+            <img src="gifts/heart.png" alt="" style="right:22px;bottom:64px">
+            <img src="gifts/lion.png" alt="" style="right:44px;bottom:16px;width:40px;height:40px">
+            <img src="gifts/fireworks.png" alt="" style="left:64px;top:82px">
+            <img src="gifts/star.png" alt="" style="left:30px;top:142px;width:32px;height:32px">
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section id="full" hidden>
+    <div class="full-wrap">
+      <div class="overlay">
+        <div class="ov-goal">
+          <div class="goal-head" style="margin-bottom:8px">
+            <div><p class="kicker">Like goal</p><div class="goal-count">31,204 <small>/ 50,000</small></div></div>
+            <span class="tag">62%</span>
+          </div>
+          <div class="bar"><i style="width:62%"></i></div>
+        </div>
+
+        <div class="ov-viewers">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          486
+        </div>
+
+        <div class="ov-top">
+          <p class="kicker">Top gifter</p>
+          <div class="top-row first" style="padding:4px 0"><span class="rank r1">1</span><span class="avatar" style="width:22px;height:22px;font-size:9px">K</span><span class="top-name">Kofi</span><span class="top-coins">4,010</span></div>
+        </div>
+
+        <div class="ov-alert alert-card glass">
+          <div class="alert-art"><span class="glow"></span><img src="gifts/lion.png" alt=""></div>
+          <div>
+            <p class="kicker">New gift</p>
+            <p class="alert-title">Kofi sent a <b>Lion</b></p>
+            <p class="alert-sub">×5 · 2,500 coins</p>
+          </div>
+        </div>
+
+        <div class="ov-chat">
+          <div class="msg"><span class="avatar">A</span><div><span class="name">ana</span><p>hello!</p></div></div>
+          <div class="msg"><span class="avatar" style="background:linear-gradient(135deg,#fbbf24,#fb7185)">Z</span><div><span class="name" style="color:#fda4af">zoe</span><p>that clutch was insane</p></div></div>
+        </div>
+
+        <div class="ov-feed">
+          <div class="feed-row"><img src="gifts/rose.png" alt=""><span class="feed-who"><b>milo</b> Rose ×5</span><span class="feed-amount">5</span></div>
+          <div class="feed-row"><img src="gifts/galaxy.png" alt=""><span class="feed-who"><b>ana</b> Galaxy</span><span class="feed-amount">3,400</span></div>
+        </div>
+
+        <div class="ov-jar">
+          <div class="mini-jar">
+            <img src="gifts/unicorn-fantasy.png" alt="" style="left:12px;bottom:58px">
+            <img src="gifts/rose.png" alt="" style="left:44px;bottom:22px;width:32px;height:32px">
+            <img src="gifts/heart.png" alt="" style="right:16px;bottom:50px">
+            <img src="gifts/lion.png" alt="" style="right:34px;bottom:12px;width:36px;height:36px">
+            <img src="gifts/star.png" alt="" style="left:50px;top:64px;width:28px;height:28px">
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  const tabs = document.querySelectorAll(".tab");
+  tabs.forEach(tab => tab.addEventListener("click", () => {
+    tabs.forEach(t => t.classList.toggle("active", t === tab));
+    document.getElementById("parts").hidden = tab.dataset.tab !== "parts";
+    document.getElementById("full").hidden = tab.dataset.tab !== "full";
+  }));
+  if (new URLSearchParams(location.search).get("tab") === "full") {
+    tabs[1].click();
+  }
+</script>
+</body>
+</html>

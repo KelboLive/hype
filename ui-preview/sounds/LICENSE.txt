@@ -1,0 +1,9 @@
+The bundled sound effects are from Kenney (https://kenney.nl/) and are released
+under the Creative Commons Zero (CC0 1.0) public domain dedication.
+
+https://creativecommons.org/publicdomain/zero/1.0/
+
+You can use them in personal and commercial projects without attribution.
+Attribution is appreciated but not required.
+
+The library file names and categories in library.js are Hype metadata.

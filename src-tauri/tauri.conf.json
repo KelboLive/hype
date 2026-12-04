@@ -1,0 +1,55 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Hype",
+  "version": "0.1.4",
+  "identifier": "com.livetoolkit.app",
+  "build": {
+    "frontendDist": "../ui-preview"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Hype",
+    "copyright": "© 2026 Hype",
+    "category": "Entertainment",
+    "shortDescription": "Local-first TikTok LIVE toolkit for OBS",
+    "longDescription": "Hype connects to TikTok LIVE, plays alerts and sounds, runs chat and gift overlays, and works with OBS and the Rust+Qt broadcasting app.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "ui-preview/**/*": "ui-preview/"
+    },
+    "externalBin": ["binaries/hype-dashboard"],
+    "createUpdaterArtifacts": true,
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc4NDk4OUU4MjE3MzEzQzMKUldUREUzTWg2SWxKZUltT2g3ZzhjMGVqZFJJbU9XdDJyZEpRK3NMc0FQY3R4QlduTkFDY1dTOXgK",
+      "endpoints": ["https://raw.githubusercontent.com/KelboLive/hype/main/latest.json"],
+      "dangerousInsecureTransportProtocol": false,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

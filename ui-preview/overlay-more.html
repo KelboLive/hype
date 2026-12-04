@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>More overlays</title>
+<style>
+  @font-face {
+    font-family: "Inter";
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("fonts/inter-latin.woff2") format("woff2");
+  }
+  @font-face {
+    font-family: "Space Grotesk";
+    font-style: normal;
+    font-weight: 500 700;
+    font-display: swap;
+    src: url("fonts/space-grotesk-latin.woff2") format("woff2");
+  }
+
+  :root {
+    --bg: #08090c;
+    --border: rgba(255, 255, 255, 0.08);
+    --text: #f2f4f8;
+    --muted: #9aa3b2;
+    --faint: #646d7d;
+    --accent: #2dd4bf;
+    --grad: linear-gradient(135deg, #5eead4, #22d3ee 45%, #818cf8);
+    --amber: #fbbf24;
+    --pink: #fb7185;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font: 14px/1.55 "Inter", "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(900px 600px at 8% -10%, rgba(45, 212, 191, 0.12), transparent 60%),
+      radial-gradient(800px 600px at 96% 8%, rgba(139, 92, 246, 0.14), transparent 60%),
+      var(--bg);
+  }
+
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 30px 26px 50px; }
+  header { margin-bottom: 22px; }
+  .eyebrow { font: 600 11px/1 "Inter", sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+  h1 { font: 700 36px/1.1 "Space Grotesk", sans-serif; letter-spacing: -0.02em; margin: 0 0 8px; }
+  .lead { margin: 0; color: var(--muted); }
+
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .tile { padding: 14px; border-radius: 20px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.025); backdrop-filter: blur(12px); }
+  .tile-head { display: flex; align-items: center; gap: 9px; padding: 0 4px 12px; }
+  .tile-head h2 { font: 600 14px "Space Grotesk", sans-serif; margin: 0; flex: 1; }
+  .tag { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; }
+
+  .stage {
+    position: relative;
+    min-height: 240px;
+    border-radius: 14px;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    padding: 18px;
+    background:
+      radial-gradient(120% 90% at 18% 0%, rgba(45, 212, 191, 0.1), transparent 60%),
+      radial-gradient(100% 80% at 92% 100%, rgba(139, 92, 246, 0.14), transparent 60%),
+      #0b0e15;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+  .glass {
+    background: rgba(12, 15, 22, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.8);
+    backdrop-filter: blur(14px) saturate(140%);
+  }
+
+  /* Song requests */
+  .now { display: flex; gap: 13px; width: 100%; max-width: 340px; padding: 12px; border-radius: 14px; }
+  .art {
+    width: 62px;
+    height: 62px;
+    flex: none;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-size: 26px;
+    background: linear-gradient(135deg, #1db954, #0f7a37);
+    box-shadow: 0 8px 18px -8px rgba(29, 185, 84, 0.7);
+  }
+  .track { font: 600 14px "Space Grotesk", sans-serif; }
+  .artist { font-size: 11.5px; color: var(--muted); margin-bottom: 7px; }
+  .progress { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 30%; border-radius: 999px; background: var(--grad); }
+  .times { display: flex; justify-content: space-between; margin-top: 4px; font-size: 9.5px; color: var(--faint); }
+  .queue { width: 100%; max-width: 340px; margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .q-row { display: flex; gap: 8px; align-items: center; padding: 5px 9px; border-radius: 8px; background: rgba(12, 15, 22, 0.6); border: 1px solid rgba(255, 255, 255, 0.06); font-size: 11px; color: var(--muted); }
+  .q-row b { color: var(--text); font-weight: 600; }
+  .q-row .pos { width: 14px; text-align: center; color: var(--faint); font: 700 10px "Space Grotesk", sans-serif; }
+
+  /* Combo */
+  .combo { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 330px; padding: 14px; border-radius: 16px; position: relative; overflow: hidden; }
+  .combo img { width: 48px; height: 48px; object-fit: contain; filter: drop-shadow(0 6px 12px rgba(253, 224, 71, 0.4)); }
+  .combo-title { font-size: 12px; color: var(--muted); }
+  .combo-count { font: 700 28px/1 "Space Grotesk", sans-serif; letter-spacing: -0.02em; }
+  .combo-count span { font: 600 13px "Space Grotesk", sans-serif; color: var(--amber); margin-left: 6px; }
+  .combo-timer { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.1); }
+  .combo-timer i { display: block; height: 100%; background: var(--grad); animation: drain 4s linear infinite; }
+  @keyframes drain { 0% { width: 100%; } 100% { width: 0; } }
+
+  /* Last X */
+  .lastx { display: flex; flex-direction: column; gap: 7px; width: 100%; max-width: 300px; }
+  .lx { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; }
+  .lx-ic { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; flex: none; }
+  .lx small { display: block; font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .lx b { font: 600 13px "Space Grotesk", sans-serif; }
+
+  /* Emotes */
+  .emotes { position: absolute; inset: 0; pointer-events: none; }
+  .emote {
+    position: absolute;
+    bottom: 6%;
+    font-size: 30px;
+    opacity: 0;
+    animation: floatEmote 2.8s ease-out forwards;
+    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45));
+  }
+  .emote-static {
+    position: absolute;
+    opacity: 0.85;
+    animation: bob 4.5s ease-in-out infinite;
+    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45));
+  }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  @keyframes floatEmote {
+    0% { opacity: 0; transform: translateY(20px) scale(0.6) rotate(-8deg); }
+    15% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-230px) scale(1.15) rotate(10deg); }
+  }
+  .emote-caption {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(10, 14, 22, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 10.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* Wheel */
+  .wheel-wrap { position: relative; width: 210px; height: 210px; }
+  .wheel-wrap svg { width: 100%; height: 100%; transform: rotate(0deg); transition: transform 4s cubic-bezier(0.16, 1, 0.3, 1); }
+  .wheel-pointer {
+    position: absolute;
+    top: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 9px solid transparent;
+    border-right: 9px solid transparent;
+    border-top: 16px solid #f8fafc;
+    filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.6));
+    z-index: 2;
+  }
+  .wheel-hub {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    display: grid;
+    place-items: center;
+    background: #0b0e15;
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    font: 700 10px "Space Grotesk", sans-serif;
+    letter-spacing: 0.06em;
+    color: var(--text);
+    cursor: pointer;
+    z-index: 2;
+  }
+  .wheel-hub:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Starting soon */
+  .soon { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; background: radial-gradient(70% 60% at 50% 30%, rgba(45, 212, 191, 0.16), transparent 70%), linear-gradient(180deg, #121a2c, #0a0d15); }
+  .soon .kicker { font: 600 10px "Inter", sans-serif; letter-spacing: 0.22em; text-transform: uppercase; color: var(--accent); }
+  .soon-time { font: 700 44px/1 "Space Grotesk", sans-serif; letter-spacing: -0.02em; }
+  .soon-sub { font-size: 11px; color: var(--muted); }
+  .soon-badge { margin-top: 10px; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(45, 212, 191, 0.35); background: rgba(45, 212, 191, 0.1); color: var(--accent); font: 600 10.5px "Space Grotesk", sans-serif; }
+  .soon-badge i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulseDot 2s infinite; }
+  @keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+  .note { margin: 18px 2px 0; font-size: 12px; color: var(--faint); }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Overlay widgets</p>
+    <h1>More overlays</h1>
+    <p class="lead">Six more pieces that reuse the same glass, type and accent, ready to drop on the stream.</p>
+  </header>
+
+  <div class="grid">
+    <article class="tile">
+      <div class="tile-head"><h2>Now playing</h2><span class="tag">Song requests</span></div>
+      <div class="stage">
+        <div>
+          <div class="now glass">
+            <div class="art">♪</div>
+            <div style="flex:1;min-width:0">
+              <div class="track">Midnight City</div>
+              <div class="artist">M83 · requested by ana</div>
+              <div class="progress"><i></i></div>
+              <div class="times"><span>1:12</span><span>4:03</span></div>
+            </div>
+          </div>
+          <div class="queue">
+            <div class="q-row"><span class="pos">1</span><b>zoe</b> — Blinding Lights</div>
+            <div class="q-row"><span class="pos">2</span><b>sam</b> — Levitating</div>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="tile">
+      <div class="tile-head"><h2>Gift combo</h2><span class="tag">Streak</span></div>
+      <div class="stage">
+        <div class="combo glass">
+          <img src="gifts/lion.png" alt="">
+          <div>
+            <div class="combo-title">Kofi · Lion</div>
+            <div class="combo-count">×12 <span>streak</span></div>
+          </div>
+          <div class="combo-timer"><i></i></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="tile">
+      <div class="tile-head"><h2>Last X</h2><span class="tag">Updates</span></div>
+      <div class="stage">
+        <div class="lastx">
+          <div class="lx glass"><span class="lx-ic" style="background:rgba(52,211,153,.15);color:#6ee7b7">♥</span><div><small>Last follower</small><b>ana</b></div></div>
+          <div class="lx glass"><span class="lx-ic" style="background:rgba(251,191,36,.15);color:#fbbf24">🎁</span><div><small>Last gifter</small><b>Kofi</b></div></div>
+          <div class="lx glass"><span class="lx-ic" style="background:rgba(167,139,250,.15);color:#a78bfa">★</span><div><small>Last sub</small><b>zoe</b></div></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="tile">
+      <div class="tile-head"><h2>Emote wall</h2><span class="tag">Chat</span></div>
+      <div class="stage">
+        <div class="emotes" id="emotes"></div>
+        <div class="emote-caption">Chat emotes float up when viewers spam them</div>
+      </div>
+    </article>
+
+    <article class="tile">
+      <div class="tile-head"><h2>Wheel of fortune</h2><span class="tag">Game</span></div>
+      <div class="stage">
+        <div class="wheel-wrap">
+          <div class="wheel-pointer"></div>
+          <svg id="wheel" viewBox="0 0 220 220"></svg>
+          <button class="wheel-hub" id="spin">SPIN</button>
+        </div>
+      </div>
+    </article>
+
+    <article class="tile">
+      <div class="tile-head"><h2>Starting soon</h2><span class="tag">Pre-stream</span></div>
+      <div class="stage" style="padding:0">
+        <div class="soon">
+          <p class="kicker">Starting soon</p>
+          <div class="soon-time" id="soon-time">04:32</div>
+          <p class="soon-sub">Welcome in. Say hi while we get set up.</p>
+          <span class="soon-badge"><i></i>@milo.plays</span>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <p class="note">Every widget here can be a separate browser source, or part of one overlay page.</p>
+</div>
+
+<script>
+  // ---------- Emote wall ----------
+  const emotes = ["😂", "🔥", "💜", "🎉", "👏", "😍", "🤣", "✨"];
+  const emoteLayer = document.getElementById("emotes");
+
+  const resting = [
+    ["😂", 12, 20, 34], ["🔥", 72, 16, 40], ["💜", 24, 60, 30],
+    ["🎉", 80, 64, 26], ["😍", 52, 78, 34], ["✨", 42, 10, 28]
+  ];
+  resting.forEach(([emoji, x, y, size], i) => {
+    const node = document.createElement("span");
+    node.className = "emote-static";
+    node.textContent = emoji;
+    node.style.cssText = "left:" + x + "%;top:" + y + "%;font-size:" + size + "px;animation-delay:-" + (i * 0.7) + "s";
+    emoteLayer.appendChild(node);
+  });
+
+  function spawnEmote(delay = 0) {
+    const node = document.createElement("span");
+    node.className = "emote";
+    node.textContent = emotes[Math.floor(Math.random() * emotes.length)];
+    node.style.left = 8 + Math.random() * 84 + "%";
+    node.style.fontSize = 22 + Math.random() * 20 + "px";
+    node.style.animationDelay = delay + "s";
+    emoteLayer.appendChild(node);
+    node.addEventListener("animationend", () => node.remove());
+  }
+
+  for (let i = 0; i < 9; i++) spawnEmote(i * 0.18);
+  setInterval(() => spawnEmote(0), 700);
+
+  // ---------- Wheel ----------
+  const wheel = document.getElementById("wheel");
+  const labels = ["Rose", "Lion", "Dance", "TTS", "Bonus", "Swap", "Skip", "Gift"];
+  const colors = ["#2dd4bf", "#818cf8", "#fb7185", "#fbbf24", "#22d3ee", "#a78bfa", "#f97316", "#34d399"];
+  const cx = 110, cy = 110, r = 100;
+  const polar = (deg, rad) => ({ x: cx + Math.cos(deg * Math.PI / 180) * rad, y: cy + Math.sin(deg * Math.PI / 180) * rad });
+  let svg = "";
+  labels.forEach((label, i) => {
+    const a0 = i * 45 - 90;
+    const a1 = a0 + 45;
+    const p0 = polar(a0, r);
+    const p1 = polar(a1, r);
+    svg += '<path d="M' + cx + ' ' + cy + ' L' + p0.x.toFixed(1) + ' ' + p0.y.toFixed(1) + ' A' + r + ' ' + r + ' 0 0 1 ' + p1.x.toFixed(1) + ' ' + p1.y.toFixed(1) + ' Z" fill="' + colors[i] + '"/>';
+    const mid = a0 + 22.5;
+    const tp = polar(mid, r * 0.66);
+    svg += '<text x="' + tp.x.toFixed(1) + '" y="' + tp.y.toFixed(1) + '" fill="#04120f" font-family="Space Grotesk, sans-serif" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="middle" transform="rotate(' + (mid + 90) + ' ' + tp.x.toFixed(1) + ' ' + tp.y.toFixed(1) + ')">' + label + '</text>';
+  });
+  svg += '<circle cx="110" cy="110" r="100" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2"/>';
+  wheel.innerHTML = svg;
+
+  let rotation = 0;
+  document.getElementById("spin").addEventListener("click", () => {
+    rotation += 720 + Math.random() * 360;
+    wheel.style.transform = "rotate(" + rotation + "deg)";
+  });
+
+  // ---------- Starting soon ----------
+  let seconds = 4 * 60 + 32;
+  const timeEl = document.getElementById("soon-time");
+  setInterval(() => {
+    seconds = seconds > 0 ? seconds - 1 : 4 * 60 + 32;
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    timeEl.textContent = m + ":" + String(s).padStart(2, "0");
+  }, 1000);
+</script>
+</body>
+</html>

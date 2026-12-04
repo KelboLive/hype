@@ -1,0 +1,1434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gift Jar - overlay preview</title>
+<style>
+  @font-face {
+    font-family: "Inter";
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("fonts/inter-latin.woff2") format("woff2");
+  }
+  @font-face {
+    font-family: "Space Grotesk";
+    font-style: normal;
+    font-weight: 500 700;
+    font-display: swap;
+    src: url("fonts/space-grotesk-latin.woff2") format("woff2");
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font: 14px/1.55 "Inter", "Segoe UI", system-ui, sans-serif;
+    color: #f2f4f8;
+    background:
+      radial-gradient(900px 600px at 8% -10%, rgba(45, 212, 191, 0.14), transparent 60%),
+      radial-gradient(800px 600px at 96% 8%, rgba(139, 92, 246, 0.16), transparent 60%),
+      #08090c;
+  }
+
+  .page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 30px;
+    align-items: start;
+    max-width: 1160px;
+    margin: 0 auto;
+    padding: 26px;
+  }
+
+  .stage-shell { display: flex; justify-content: center; }
+  .stage {
+    position: relative;
+    height: min(calc(100vh - 52px), 840px);
+    aspect-ratio: 9 / 16;
+    border-radius: 30px;
+    overflow: hidden;
+    background:
+      radial-gradient(70% 38% at 50% 82%, rgba(45, 212, 191, 0.16), transparent 70%),
+      radial-gradient(60% 34% at 50% 55%, rgba(139, 92, 246, 0.16), transparent 70%),
+      radial-gradient(120% 80% at 50% -10%, #1a2340 0%, #121627 46%, #080a10 100%);
+    box-shadow:
+      0 40px 100px -40px rgba(0, 0, 0, 0.9),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+  .stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.55);
+  }
+  #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  .stage-tag {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    z-index: 3;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.45);
+  }
+
+  .jar-hud {
+    position: absolute;
+    left: 50%;
+    bottom: 2.4%;
+    transform: translateX(-50%);
+    z-index: 3;
+    width: 78%;
+    padding: 11px 16px 13px;
+    border-radius: 16px;
+    text-align: center;
+    background: rgba(10, 14, 22, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(14px) saturate(140%);
+  }
+  .jar-label {
+    font-size: 9.5px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.55);
+  }
+  .jar-total {
+    font: 700 30px/1.1 "Space Grotesk", sans-serif;
+    letter-spacing: -0.02em;
+    margin-top: 3px;
+  }
+  .jar-total small { font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, 0.5); }
+  .jar-bar {
+    height: 6px;
+    margin-top: 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+  }
+  .jar-bar i {
+    display: block;
+    height: 100%;
+    width: 62%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #5eead4, #22d3ee 55%, #818cf8);
+    transition: width 0.35s ease;
+  }
+
+  .toast {
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(10, 14, 22, 0.75);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(12px);
+    font-size: 12.5px;
+    opacity: 0;
+    transform: translate(-50%, -12px);
+    transition: 0.24s ease;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast b { font-weight: 600; }
+  .toast img { width: 22px; height: 22px; object-fit: contain; }
+
+  .panel { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
+  .panel h1 { font: 700 28px/1.15 "Space Grotesk", sans-serif; letter-spacing: -0.02em; margin: 0 0 6px; }
+  .panel > .intro { margin: 0 0 4px; color: #9aa3b2; font-size: 13px; }
+  .card {
+    padding: 16px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(19, 22, 29, 0.72);
+    backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 24px 48px -32px rgba(0, 0, 0, 0.6);
+  }
+  .card h2 {
+    font: 600 12px/1 "Inter", sans-serif;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #9aa3b2;
+    margin: 0 0 12px;
+  }
+  .cup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .cup-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.04);
+    color: #f2f4f8;
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    text-align: left;
+    transition: 0.15s;
+  }
+  .cup-btn:hover { border-color: rgba(255, 255, 255, 0.18); }
+  .cup-btn.active {
+    border-color: rgba(45, 212, 191, 0.65);
+    box-shadow: 0 0 0 1px rgba(45, 212, 191, 0.35), 0 8px 22px -14px rgba(34, 211, 238, 0.8);
+  }
+  .swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 5px;
+    flex: none;
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.15);
+  }
+  .gift-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .gift-btn {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.04);
+    color: #f2f4f8;
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    text-align: left;
+    transition: 0.15s;
+  }
+  .gift-btn:hover { border-color: rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.07); }
+  .gift-btn img { width: 20px; height: 20px; object-fit: contain; flex: none; }
+  .row { display: flex; gap: 8px; margin-top: 12px; }
+  .btn {
+    flex: 1;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.05);
+    color: #f2f4f8;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .btn:hover { background: rgba(255, 255, 255, 0.09); }
+  .btn.primary {
+    border: 0;
+    background: linear-gradient(135deg, #5eead4, #22d3ee 55%, #818cf8);
+    color: #04120f;
+    font-weight: 700;
+    box-shadow: 0 8px 24px -8px rgba(34, 211, 238, 0.55);
+  }
+  .range-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #9aa3b2;
+    margin: 10px 0 6px;
+  }
+  .range-label:first-of-type { margin-top: 0; }
+  .range-label output { color: #f2f4f8; font-weight: 600; }
+  .range { width: 100%; accent-color: #2dd4bf; }
+  .note { font-size: 12.5px; color: #9aa3b2; }
+  .note b { display: block; color: #f2f4f8; margin-bottom: 4px; font-weight: 600; }
+  .note p { margin: 0; }
+
+  @media (max-width: 900px) {
+    .page { grid-template-columns: 1fr; }
+    .stage { height: 70vh; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="stage-shell">
+    <div class="stage" id="stage">
+      <canvas id="scene"></canvas>
+      <span class="stage-tag">Overlay, 1080 × 1920</span>
+
+      <div class="jar-hud">
+        <div class="jar-label">Gift value in the jar</div>
+        <div class="jar-total"><span id="jar-total">12,480</span> <small>coins / 20,000</small></div>
+        <div class="jar-bar"><i id="jar-fill"></i></div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+
+  <aside class="panel">
+    <div>
+      <h1>Gift Jar</h1>
+      <p class="intro">Gifts fall into a vessel with real physics, using each gift's actual TikTok art.</p>
+    </div>
+
+    <section class="card">
+      <h2>Vessel</h2>
+      <div class="cup-grid" id="cup-grid"></div>
+    </section>
+
+    <section class="card">
+      <h2>Send a gift</h2>
+      <div class="gift-grid" id="gift-grid"></div>
+      <div class="row">
+        <button class="btn primary" id="burst">Drop 20 gifts</button>
+        <button class="btn" id="reset">Clear jar</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Physics</h2>
+      <label class="range-label">Bounciness <output id="bounce-out">42%</output></label>
+      <input class="range" type="range" id="bounce" min="10" max="70" value="42">
+      <label class="range-label">Gift size <output id="size-out">100%</output></label>
+      <input class="range" type="range" id="size" min="70" max="130" value="100">
+    </section>
+
+    <section class="card note">
+      <b>Real gift art</b>
+      <p>The images are cached locally, because TikTok's CDN links expire. In the app they are downloaded automatically as gifts appear, with an emoji fallback if one fails.</p>
+    </section>
+  </aside>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const TAU = Math.PI * 2;
+  const canvas = document.getElementById("scene");
+  const ctx = canvas.getContext("2d");
+  const stage = document.getElementById("stage");
+  const toastEl = document.getElementById("toast");
+
+  // Pre-rendered cup layers. The vessel art is expensive to draw, so it is
+  // painted once and blitted each frame.
+  const backLayer = document.createElement("canvas");
+  const frontLayer = document.createElement("canvas");
+  const backCtx = backLayer.getContext("2d");
+  const frontCtx = frontLayer.getContext("2d");
+
+  const CUPS = {
+    jar: {
+      label: "Glass jar",
+      kind: "glass",
+      tint: "#8fe9e2", edge: "rgba(228,255,252,.9)", rim: "rgba(240,255,254,.95)",
+      radius: 20, base: 22, wall: 13, taper: 0.02,
+      swatch: ["#a7f3ed", "#0f766e"]
+    },
+    glass: {
+      label: "Drinking glass",
+      kind: "glass",
+      tint: "#cfe6ff", edge: "rgba(236,248,255,.9)", rim: "rgba(250,253,255,.95)",
+      radius: 12, base: 28, wall: 9, taper: 0.14,
+      swatch: ["#e0f2fe", "#7dd3fc"]
+    },
+    mug: {
+      label: "Coffee mug",
+      kind: "ceramic",
+      bodyTop: "#ffffff", bodyMid: "#e9eef5", bodyBot: "#c3cedc",
+      cavityTop: "#cfdae6", cavityBot: "#9babbd",
+      radius: 14, base: 18, wall: 18, taper: 0.01,
+      swatch: ["#ffffff", "#94a3b8"]
+    },
+    cauldron: {
+      label: "Cauldron",
+      kind: "iron",
+      bodyTop: "#4a5464", bodyMid: "#232b38", bodyBot: "#0b1018",
+      cavityTop: "#0a1119", cavityBot: "#05080e",
+      radius: 46, base: 16, wall: 20, taper: 0.04,
+      swatch: ["#475569", "#0b1220"]
+    },
+    bucket: {
+      label: "Party bucket",
+      kind: "metal",
+      bodyTop: "#fb7185", bodyMid: "#e11d48", bodyBot: "#8f0f2c",
+      cavityTop: "rgba(64,7,20,.92)", cavityBot: "rgba(28,3,10,.97)",
+      radius: 18, base: 18, wall: 15, taper: 0.16,
+      swatch: ["#fb7185", "#9f1239"]
+    }
+  };
+
+  const TIERS = {
+    bronze: { glow: "rgba(251,191,36,.45)" },
+    silver: { glow: "rgba(226,232,240,.4)" },
+    gold: { glow: "rgba(253,224,71,.6)" },
+    rainbow: { glow: "rgba(167,139,250,.65)" }
+  };
+
+  const GIFTS = [
+    { id: "rose", label: "Rose ×1", img: "gifts/rose.png", emoji: "🌹", r: 16, tier: "bronze", count: 1, value: 1 },
+    { id: "rose10", label: "Rose ×10", img: "gifts/rose.png", emoji: "🌹", r: 16, tier: "silver", count: 10, value: 10 },
+    { id: "heart", label: "Heart", img: "gifts/heart.png", emoji: "💖", r: 16, tier: "silver", count: 1, value: 5 },
+    { id: "star", label: "Star", img: "gifts/star.png", emoji: "⭐", r: 16, tier: "bronze", count: 1, value: 1 },
+    { id: "tiktok", label: "TikTok", img: "gifts/tiktok.png", emoji: "🎵", r: 20, tier: "silver", count: 1, value: 25 },
+    { id: "lion", label: "Lion", img: "gifts/lion.png", emoji: "🦁", r: 24, tier: "gold", count: 1, value: 500 },
+    { id: "fireworks", label: "Fireworks", img: "gifts/fireworks.png", emoji: "🎆", r: 26, tier: "gold", count: 1, value: 999 },
+    { id: "galaxy", label: "Galaxy", img: "gifts/galaxy.png", emoji: "🌌", r: 30, tier: "rainbow", count: 1, value: 3400 },
+    { id: "unicorn", label: "Unicorn", img: "gifts/unicorn-fantasy.png", emoji: "🦄", r: 30, tier: "rainbow", count: 1, value: 5000 }
+  ];
+
+  const IMAGES = new Map();
+  GIFTS.forEach(gift => {
+    if (IMAGES.has(gift.img)) return;
+    const img = new Image();
+    img.src = gift.img;
+    IMAGES.set(gift.img, img);
+  });
+
+  const GOAL = 20000;
+
+  let W = 0, H = 0, DPR = 1;
+  let geo = { cx: 0, w: 0, h: 0, top: 0, bottom: 0, left: 0, right: 0 };
+  let wallL = 0, wallR = 0, floor = 0;
+  let cup = "jar";
+  let bodies = [];
+  let particles = [];
+  let total = 12480;
+  let REST = 0.42;
+  let SIZE = 1;
+
+  const scale = () => Math.min(1.25, Math.max(0.7, W / 430));
+
+  function hexA(hex, alpha) {
+    const v = hex.replace("#", "");
+    const n = parseInt(v.length === 3 ? v.split("").map(ch => ch + ch).join("") : v, 16);
+    return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + alpha + ")";
+  }
+
+  // ---------- Geometry ----------
+  function layoutCup() {
+    const jarW = W * 0.62;
+    const jarH = H * 0.38;
+    const bottom = H * 0.85;
+    const top = bottom - jarH;
+    geo = { cx: W / 2, w: jarW, h: jarH, top, bottom, left: W / 2 - jarW / 2, right: W / 2 + jarW / 2 };
+    const s = CUPS[cup];
+    const inset = s.wall + 7;
+    wallL = geo.left + inset;
+    wallR = geo.right - inset;
+    floor = geo.bottom - s.base - 5;
+  }
+
+  function addVessel(c, inset, taper, radius, bottomOffset = 0, topOffset = 0) {
+    const L = geo.left + inset;
+    const R = geo.right - inset;
+    const T = geo.top + topOffset;
+    const B = geo.bottom - inset - bottomOffset;
+    const half = (geo.w / 2 - inset) * (1 - taper);
+    const bl = geo.cx - half;
+    const br = geo.cx + half;
+    c.moveTo(L, T);
+    c.lineTo(R, T);
+    c.lineTo(br, B - radius);
+    c.quadraticCurveTo(br, B, br - radius, B);
+    c.lineTo(bl + radius, B);
+    c.quadraticCurveTo(bl, B, bl, B - radius);
+    c.closePath();
+  }
+
+  function vessel(c, inset, taper, radius, bottomOffset = 0, topOffset = 0) {
+    c.beginPath();
+    addVessel(c, inset, taper, radius, bottomOffset, topOffset);
+  }
+
+  // ---------- Cup art ----------
+  function renderCupBack(c, s) {
+    const g = geo;
+
+    // Light pool and a grounded contact shadow, offset to the lower right
+    const pool = c.createRadialGradient(g.cx, g.bottom + 8, 4, g.cx, g.bottom + 8, g.w * 0.56);
+    pool.addColorStop(0, "rgba(120,240,230,.16)");
+    pool.addColorStop(1, "rgba(120,240,230,0)");
+    c.fillStyle = pool;
+    c.beginPath();
+    c.ellipse(g.cx, g.bottom + 10, g.w * 0.56, 26, 0, 0, TAU);
+    c.fill();
+
+    const sh = c.createRadialGradient(g.cx + g.w * 0.05, g.bottom + 12, 6, g.cx + g.w * 0.05, g.bottom + 12, g.w * 0.6);
+    sh.addColorStop(0, "rgba(0,0,0,.55)");
+    sh.addColorStop(0.45, "rgba(0,0,0,.24)");
+    sh.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = sh;
+    c.beginPath();
+    c.ellipse(g.cx + g.w * 0.05, g.bottom + 12, g.w * 0.58, 24, 0, 0, TAU);
+    c.fill();
+
+    // Tight contact shadow at the base
+    c.fillStyle = "rgba(0,0,0,.32)";
+    c.beginPath();
+    c.ellipse(g.cx + 3, g.bottom + 3, g.w * 0.44, 9, 0, 0, TAU);
+    c.fill();
+
+    if (s.kind === "glass") {
+      // Translucent body
+      vessel(c, 0, s.taper, s.radius);
+      const body = c.createLinearGradient(0, g.top, 0, g.bottom);
+      body.addColorStop(0, hexA(s.tint, 0.10));
+      body.addColorStop(0.5, hexA(s.tint, 0.14));
+      body.addColorStop(0.9, hexA(s.tint, 0.28));
+      body.addColorStop(1, hexA(s.tint, 0.36));
+      c.fillStyle = body;
+      c.fill();
+
+      // Edge darkening, so the glass reads as a cylinder
+      c.save();
+      vessel(c, 0, s.taper, s.radius);
+      c.clip();
+      const edgeL = c.createLinearGradient(g.left, 0, g.left + g.w * 0.2, 0);
+      edgeL.addColorStop(0, "rgba(2,26,30,.26)");
+      edgeL.addColorStop(1, "rgba(2,26,30,0)");
+      c.fillStyle = edgeL;
+      c.fillRect(g.left, g.top, g.w * 0.2, g.h);
+      const edgeR = c.createLinearGradient(g.right, 0, g.right - g.w * 0.2, 0);
+      edgeR.addColorStop(0, "rgba(2,26,30,.26)");
+      edgeR.addColorStop(1, "rgba(2,26,30,0)");
+      c.fillStyle = edgeR;
+      c.fillRect(g.right - g.w * 0.2, g.top, g.w * 0.2, g.h);
+      c.restore();
+
+      // Interior cavity
+      vessel(c, 12, s.taper, Math.max(4, s.radius - 8), 0, 8);
+      const inner = c.createLinearGradient(0, g.top, 0, g.bottom);
+      inner.addColorStop(0, "rgba(4,26,30,.38)");
+      inner.addColorStop(0.55, "rgba(3,18,24,.55)");
+      inner.addColorStop(1, "rgba(1,10,16,.7)");
+      c.fillStyle = inner;
+      c.fill();
+
+      // Back of the rim
+      c.strokeStyle = "rgba(220,255,252,.5)";
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.ellipse(g.cx, g.top + 3, g.w / 2 - 11, 7, 0, Math.PI, TAU);
+      c.stroke();
+
+      // Thick base band
+      const baseY = g.bottom - s.base;
+      const base = c.createLinearGradient(0, baseY, 0, g.bottom);
+      base.addColorStop(0, hexA(s.tint, 0.42));
+      base.addColorStop(0.6, hexA(s.tint, 0.2));
+      base.addColorStop(1, hexA(s.tint, 0.3));
+      c.save();
+      vessel(c, 0, s.taper, s.radius);
+      c.clip();
+      c.fillStyle = base;
+      c.fillRect(g.left, baseY, g.w, s.base);
+      c.strokeStyle = "rgba(235,255,252,.55)";
+      c.lineWidth = 1.3;
+      c.beginPath();
+      c.moveTo(g.left + 5, baseY + 0.5);
+      c.lineTo(g.right - 5, baseY + 0.5);
+      c.stroke();
+      c.restore();
+    } else {
+      // Ceramic / iron / metal: draw the interior as a visible cavity.
+      vessel(c, s.wall, s.taper, Math.max(6, s.radius - 8), s.base, 8);
+      const cavity = c.createLinearGradient(0, g.top, 0, g.bottom);
+      cavity.addColorStop(0, s.cavityTop);
+      cavity.addColorStop(1, s.cavityBot);
+      c.fillStyle = cavity;
+      c.fill();
+
+      // Inner shadow under the rim, so the cavity reads as depth
+      const rimShadow = c.createLinearGradient(0, g.top, 0, g.top + g.h * 0.2);
+      rimShadow.addColorStop(0, "rgba(0,0,0,.24)");
+      rimShadow.addColorStop(1, "rgba(0,0,0,0)");
+      c.save();
+      vessel(c, s.wall, s.taper, Math.max(6, s.radius - 8), s.base, 8);
+      c.clip();
+      c.fillStyle = rimShadow;
+      c.fillRect(g.left, g.top, g.w, g.h * 0.2);
+      c.restore();
+
+      if (s.kind === "iron") {
+        const brew = c.createRadialGradient(g.cx, g.bottom - 40, 6, g.cx, g.bottom - 40, g.w * 0.55);
+        brew.addColorStop(0, "rgba(52,211,153,.42)");
+        brew.addColorStop(1, "rgba(52,211,153,0)");
+        c.fillStyle = brew;
+        c.fillRect(geo.left, g.top, g.w, g.h);
+      }
+    }
+  }
+
+  function renderCupFront(c, s) {
+    const g = geo;
+    const taper = s.taper;
+
+    if (s.kind === "glass") {
+      c.save();
+      vessel(c, 0, taper, s.radius);
+      c.clip();
+
+      // Soft diagonal gloss
+      const gloss = c.createLinearGradient(g.left, g.top, g.left + g.w * 0.9, g.bottom);
+      gloss.addColorStop(0, "rgba(255,255,255,.10)");
+      gloss.addColorStop(0.4, "rgba(255,255,255,.02)");
+      gloss.addColorStop(0.75, "rgba(255,255,255,.05)");
+      gloss.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = gloss;
+      c.fillRect(g.left, g.top, g.w, g.h);
+
+      // Left reflection
+      c.save();
+      c.filter = "blur(5px)";
+      const hx = g.left + g.w * 0.085;
+      const hw = g.w * 0.12;
+      const hy = g.top + 16;
+      const hh = g.h - 36;
+      const streak = c.createLinearGradient(0, hy, 0, hy + hh);
+      streak.addColorStop(0, "rgba(255,255,255,0)");
+      streak.addColorStop(0.13, "rgba(255,255,255,.4)");
+      streak.addColorStop(0.55, "rgba(255,255,255,.13)");
+      streak.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = streak;
+      c.beginPath();
+      c.roundRect(hx, hy, hw, hh, hw / 2);
+      c.fill();
+      c.restore();
+
+      // Right reflection
+      c.save();
+      c.filter = "blur(4px)";
+      const rx = g.right - g.w * 0.16;
+      const rw = g.w * 0.05;
+      const rstreak = c.createLinearGradient(0, hy + 20, 0, hy + hh - 60);
+      rstreak.addColorStop(0, "rgba(255,255,255,0)");
+      rstreak.addColorStop(0.3, "rgba(255,255,255,.22)");
+      rstreak.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = rstreak;
+      c.beginPath();
+      c.roundRect(rx, hy + 20, rw, hh - 80, rw / 2);
+      c.fill();
+      c.restore();
+
+      // Environment reflection bands across the glass
+      c.save();
+      c.filter = "blur(7px)";
+      const env = c.createLinearGradient(g.left, 0, g.right, 0);
+      env.addColorStop(0, "rgba(255,255,255,0)");
+      env.addColorStop(0.24, "rgba(255,255,255,.15)");
+      env.addColorStop(0.36, "rgba(255,255,255,0)");
+      env.addColorStop(0.58, "rgba(255,255,255,.05)");
+      env.addColorStop(0.7, "rgba(255,255,255,0)");
+      c.fillStyle = env;
+      c.fillRect(g.left, g.top + g.h * 0.06, g.w, g.h * 0.88);
+      c.restore();
+
+      // Outline and inner edge
+      vessel(c, 1.2, taper, s.radius);
+      c.strokeStyle = "rgba(255,255,255,.34)";
+      c.lineWidth = 1.6;
+      c.stroke();
+      c.restore();
+
+      // Rim
+      c.save();
+      c.strokeStyle = s.rim;
+      c.lineWidth = 2.4;
+      c.beginPath();
+      c.ellipse(g.cx, g.top, g.w / 2 - 1, 10, 0, 0, TAU);
+      c.stroke();
+      c.strokeStyle = "rgba(120,214,206,.75)";
+      c.lineWidth = 1.3;
+      c.beginPath();
+      c.ellipse(g.cx, g.top, g.w / 2 - 10, 6, 0, 0, TAU);
+      c.stroke();
+      c.strokeStyle = "rgba(255,255,255,.95)";
+      c.lineWidth = 2.4;
+      c.beginPath();
+      c.ellipse(g.cx, g.top, g.w / 2 - 1, 10, 0, Math.PI * 1.05, Math.PI * 1.82);
+      c.stroke();
+      c.restore();
+
+      // Inner shadow under the rim, and a caustic in the base
+      c.save();
+      c.strokeStyle = "rgba(0,24,28,.22)";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.ellipse(g.cx, g.top + 5, g.w / 2 - 9, 6, 0, 0, Math.PI);
+      c.stroke();
+      c.strokeStyle = "rgba(220,255,252,.38)";
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.ellipse(g.cx, g.bottom - s.base * 0.5, g.w * 0.27, s.base * 0.26, 0.15, 0.22, Math.PI - 0.22);
+      c.stroke();
+      c.restore();
+
+      // Bottom glow where the glass meets the surface
+      c.save();
+      vessel(c, 0, taper, s.radius);
+      c.clip();
+      const glow = c.createLinearGradient(0, g.bottom - 8, 0, g.bottom + 10);
+      glow.addColorStop(0, "rgba(160,255,245,.2)");
+      glow.addColorStop(1, "rgba(160,255,245,0)");
+      c.fillStyle = glow;
+      c.fillRect(g.left, g.bottom - 8, g.w, 18);
+      c.restore();
+
+      return;
+    }
+
+    // Opaque vessels: the walls are a frame around the cavity.
+    c.save();
+    c.beginPath();
+    addVessel(c, 0, taper, s.radius);
+    addVessel(c, s.wall, taper, Math.max(6, s.radius - 10), s.base, 8);
+    c.fillStyle = bodyGradient(c, s);
+    c.fill("evenodd");
+    c.restore();
+
+    // Directional light: lit from the upper left, shaded to the right
+    c.save();
+    c.beginPath();
+    addVessel(c, 0, taper, s.radius);
+    addVessel(c, s.wall, taper, Math.max(6, s.radius - 10), s.base, 8);
+    c.clip("evenodd");
+    const dir = c.createLinearGradient(g.left, 0, g.right, 0);
+    dir.addColorStop(0, "rgba(255,255,255,.22)");
+    dir.addColorStop(0.34, "rgba(255,255,255,0)");
+    dir.addColorStop(0.74, "rgba(0,0,0,.1)");
+    dir.addColorStop(1, "rgba(0,0,0,.22)");
+    c.fillStyle = dir;
+    c.fillRect(g.left, g.top, g.w, g.h);
+    c.restore();
+
+    // Sheen on the left wall
+    c.save();
+    c.beginPath();
+    addVessel(c, 0, taper, s.radius);
+    addVessel(c, s.wall, taper, Math.max(6, s.radius - 10), s.base, 8);
+    c.clip("evenodd");
+    c.filter = "blur(4px)";
+    const sheen = c.createLinearGradient(0, g.top, 0, g.bottom);
+    sheen.addColorStop(0, "rgba(255,255,255,.34)");
+    sheen.addColorStop(0.45, "rgba(255,255,255,.1)");
+    sheen.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = sheen;
+    c.fillRect(g.left + 2, g.top + 4, s.wall * 0.9, g.h * 0.8);
+    c.restore();
+
+    // Rim ring
+    c.save();
+    const rx = g.w / 2 - 1;
+    const irx = rx - s.wall;
+    c.beginPath();
+    c.ellipse(g.cx, g.top, rx, 11, 0, 0, TAU);
+    c.ellipse(g.cx, g.top, irx, 6, 0, 0, TAU, true);
+    c.fillStyle = s.kind === "ceramic" ? "#f4f7fb" : s.kind === "iron" ? "#3c4656" : "#fda4af";
+    c.fill("evenodd");
+    c.strokeStyle = s.kind === "ceramic" ? "rgba(255,255,255,.95)" : s.kind === "iron" ? "rgba(148,163,184,.55)" : "rgba(255,228,230,.8)";
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.ellipse(g.cx, g.top, rx, 11, 0, 0, TAU);
+    c.stroke();
+    c.restore();
+
+    // Shadow under the front rim
+    c.save();
+    c.strokeStyle = "rgba(0,0,0,.22)";
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.ellipse(g.cx, g.top + 3, rx - 2, 8, 0, 0.1, Math.PI - 0.1);
+    c.stroke();
+    c.restore();
+
+    // Base edge and contact light
+    const baseY = g.bottom - s.base;
+    c.save();
+    c.strokeStyle = "rgba(0,0,0,.28)";
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.moveTo(g.left + 10, baseY);
+    c.lineTo(g.right - 10, baseY);
+    c.stroke();
+    c.restore();
+
+    // Extras per material
+    if (s.kind === "ceramic") {
+      // Handle, shaped so both ends sit on the wall
+      const x = g.right - 5;
+      const y1 = g.top + g.h * 0.26;
+      const y2 = g.top + g.h * 0.74;
+      const out = g.w * 0.2;
+      const thick = g.w * 0.06;
+
+      // Cast shadow from the handle
+      c.save();
+      c.filter = "blur(6px)";
+      c.fillStyle = "rgba(0,0,0,.26)";
+      c.beginPath();
+      c.moveTo(x + 6, y1 + 8);
+      c.bezierCurveTo(x + out + 10, y1 + 12, x + out + 10, y2 - 2, x + 6, y2 + 8);
+      c.lineTo(x + 6, y2 + 16);
+      c.bezierCurveTo(x + out - 4, y2, x + out - 4, y1 + 6, x + 6, y1 + 16);
+      c.closePath();
+      c.fill();
+      c.restore();
+
+      // Handle body
+      c.beginPath();
+      c.moveTo(x, y1);
+      c.bezierCurveTo(x + out, y1 + 2, x + out, y2 - 2, x, y2);
+      c.lineTo(x, y2 - thick * 1.8);
+      c.bezierCurveTo(x + out - thick * 1.5, y2 - 4, x + out - thick * 1.5, y1 + 4, x, y1 + thick * 1.8);
+      c.closePath();
+      const hg = c.createLinearGradient(x, y1, x + out, y2);
+      hg.addColorStop(0, "#ffffff");
+      hg.addColorStop(0.5, "#e8edf4");
+      hg.addColorStop(1, "#c3cedc");
+      c.fillStyle = hg;
+      c.fill();
+      c.strokeStyle = "rgba(255,255,255,.9)";
+      c.lineWidth = 1.2;
+      c.stroke();
+
+      // Outer highlight
+      c.beginPath();
+      c.moveTo(x + 2, y1 + thick * 0.5);
+      c.bezierCurveTo(x + out - 3, y1 + 6, x + out - 3, y2 - 6, x + 2, y2 - thick * 0.5);
+      c.strokeStyle = "rgba(255,255,255,.8)";
+      c.lineWidth = 2;
+      c.stroke();
+
+      // Inner shadow
+      c.beginPath();
+      c.moveTo(x + 1, y1 + thick * 1.5);
+      c.bezierCurveTo(x + out - thick * 1.6, y1 + 6, x + out - thick * 1.6, y2 - 6, x + 1, y2 - thick * 1.5);
+      c.strokeStyle = "rgba(105,122,145,.4)";
+      c.lineWidth = 3;
+      c.stroke();
+
+      // Ambient occlusion where the handle meets the body
+      for (const yy of [y1, y2]) {
+        const ao = c.createRadialGradient(x - 3, yy, 1, x - 3, yy, 17);
+        ao.addColorStop(0, "rgba(0,0,0,.32)");
+        ao.addColorStop(1, "rgba(0,0,0,0)");
+        c.fillStyle = ao;
+        c.beginPath();
+        c.arc(x - 3, yy, 17, 0, TAU);
+        c.fill();
+      }
+    }
+
+    if (s.kind === "iron") {
+      for (const side of [-1, 1]) {
+        const x = side < 0 ? g.left + 1 : g.right - 1;
+        const y = g.top + g.h * 0.22;
+        const out = side;
+        const cy = y + 10;
+        const rx = 15;
+        const ry = 28;
+        const tilt = out * 0.1;
+
+        // Ring cast shadow on the body
+        c.save();
+        c.filter = "blur(5px)";
+        c.strokeStyle = "rgba(0,0,0,.42)";
+        c.lineWidth = 10;
+        c.beginPath();
+        c.ellipse(x + out * 18, cy + 5, rx, ry, tilt, 0, TAU);
+        c.stroke();
+        c.restore();
+
+        // Iron ring
+        c.strokeStyle = "#0a1019";
+        c.lineWidth = 9;
+        c.beginPath();
+        c.ellipse(x + out * 20, cy, rx, ry, tilt, 0, TAU);
+        c.stroke();
+
+        // Inner light along the upper-left of the ring
+        c.strokeStyle = "rgba(148,163,184,.5)";
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.ellipse(x + out * 20, cy, rx - 2.4, ry - 2.4, tilt, Math.PI * 0.82, Math.PI * 1.92);
+        c.stroke();
+
+        // Lower edge shadow
+        c.strokeStyle = "rgba(0,0,0,.55)";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.ellipse(x + out * 20, cy, rx - 2.4, ry - 2.4, tilt, -0.25, Math.PI * 0.75);
+        c.stroke();
+
+        // Specular point on the ring
+        c.fillStyle = "rgba(226,232,240,.6)";
+        c.beginPath();
+        c.ellipse(x + out * 18, cy - ry * 0.58, 2, 3.2, tilt, 0, TAU);
+        c.fill();
+
+        // Forged ear mount, overlapping the ring so it hangs through it
+        c.save();
+        c.beginPath();
+        c.moveTo(x, y - 21);
+        c.quadraticCurveTo(x + out * 14, y - 19, x + out * 18, y - 5);
+        c.quadraticCurveTo(x + out * 19.5, y, x + out * 18, y + 5);
+        c.quadraticCurveTo(x + out * 14, y + 19, x, y + 21);
+        c.closePath();
+        const ear = c.createLinearGradient(x, y - 21, x + out * 18, y + 21);
+        ear.addColorStop(0, "#4a5566");
+        ear.addColorStop(0.45, "#242d3b");
+        ear.addColorStop(1, "#080d15");
+        c.fillStyle = ear;
+        c.fill();
+        c.strokeStyle = "rgba(148,163,184,.3)";
+        c.lineWidth = 1.2;
+        c.stroke();
+
+        // Rim light on the top edge of the ear
+        c.beginPath();
+        c.moveTo(x, y - 19);
+        c.quadraticCurveTo(x + out * 13, y - 17, x + out * 17, y - 4);
+        c.strokeStyle = "rgba(203,213,225,.45)";
+        c.lineWidth = 1.6;
+        c.stroke();
+
+        // Soft joint shadow where the ear meets the body
+        c.filter = "blur(4px)";
+        c.strokeStyle = "rgba(0,0,0,.5)";
+        c.lineWidth = 4;
+        c.beginPath();
+        c.moveTo(x, y - 20);
+        c.lineTo(x, y + 20);
+        c.stroke();
+        c.restore();
+      }
+    }
+
+    if (s.kind === "iron") {
+      // Legs
+      c.fillStyle = "#0a0f17";
+      c.beginPath();
+      c.roundRect(g.cx - g.w * 0.34, g.bottom - 4, 16, 20, 5);
+      c.fill();
+      c.beginPath();
+      c.roundRect(g.cx + g.w * 0.34 - 16, g.bottom - 4, 16, 20, 5);
+      c.fill();
+      // Rivets
+      c.fillStyle = "rgba(148,163,184,.35)";
+      for (let i = 0; i < 5; i++) {
+        const a = Math.PI * (1.1 + i * 0.2);
+        c.beginPath();
+        c.arc(g.cx + Math.cos(a) * (rx - 8), g.top + Math.sin(a) * 9, 1.8, 0, TAU);
+        c.fill();
+      }
+    }
+
+    if (s.kind === "metal") {
+      // Brushed vertical ribs
+      for (const side of [-0.28, 0.28]) {
+        const x = g.cx + g.w * side;
+        c.strokeStyle = "rgba(0,0,0,.16)";
+        c.lineWidth = 3;
+        c.beginPath();
+        c.moveTo(x, g.top + 16);
+        c.lineTo(x + g.w * side * 0.16, g.bottom - 8);
+        c.stroke();
+        c.strokeStyle = "rgba(255,255,255,.2)";
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.moveTo(x + 2.5, g.top + 16);
+        c.lineTo(x + 2.5 + g.w * side * 0.16, g.bottom - 8);
+        c.stroke();
+      }
+
+      // Rolled rim highlight
+      c.save();
+      c.strokeStyle = "rgba(255,255,255,.45)";
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.ellipse(g.cx, g.top + 2, g.w / 2 - 6, 8, 0, 0.15, Math.PI - 0.15);
+      c.stroke();
+      c.restore();
+
+      // Formed wire handle on two lugs
+      const ax = g.right - 10;
+      const y1 = g.top + 12;
+      const y2 = g.top + g.h * 0.44;
+      const bulge = g.w * 0.17;
+
+      // Shadow cast by the wire
+      c.save();
+      c.filter = "blur(4px)";
+      c.strokeStyle = "rgba(35,0,8,.5)";
+      c.lineWidth = 7;
+      c.lineCap = "round";
+      c.beginPath();
+      c.moveTo(ax, y1);
+      c.bezierCurveTo(ax + bulge + 7, y1 + 10, ax + bulge + 7, y2 - 10, ax, y2);
+      c.stroke();
+      c.restore();
+
+      // Wire: dark core, metal, specular
+      const wire = () => {
+        c.beginPath();
+        c.moveTo(ax, y1);
+        c.bezierCurveTo(ax + bulge, y1 + 8, ax + bulge, y2 - 8, ax, y2);
+      };
+      c.save();
+      c.lineCap = "round";
+      wire(); c.strokeStyle = "#6b0f22"; c.lineWidth = 5.6; c.stroke();
+      wire(); c.strokeStyle = "#fda4af"; c.lineWidth = 3.4; c.stroke();
+      wire(); c.strokeStyle = "rgba(255,255,255,.75)"; c.lineWidth = 1.1; c.stroke();
+
+      // Offset specular along the outer edge of the wire
+      c.beginPath();
+      c.moveTo(ax + 1.8, y1 + 5);
+      c.bezierCurveTo(ax + bulge + 1.8, y1 + 13, ax + bulge + 1.8, y2 - 13, ax + 1.8, y2 - 5);
+      c.strokeStyle = "rgba(255,255,255,.6)";
+      c.lineWidth = 1;
+      c.stroke();
+      c.restore();
+
+      // Lugs with holes; the wire shows through them
+      for (const yy of [y1, y2]) {
+        c.save();
+        c.fillStyle = "#9f1239";
+        c.beginPath();
+        c.roundRect(ax - 8, yy - 8, 16, 16, 4);
+        c.arc(ax, yy, 3.4, 0, TAU, true);
+        c.fill("evenodd");
+        c.strokeStyle = "rgba(0,0,0,.45)";
+        c.lineWidth = 1;
+        c.beginPath();
+        c.arc(ax, yy, 3.4, 0, TAU);
+        c.stroke();
+        c.strokeStyle = "rgba(255,228,230,.5)";
+        c.lineWidth = 1;
+        c.beginPath();
+        c.arc(ax, yy, 4.6, Math.PI * 0.85, Math.PI * 1.9);
+        c.stroke();
+        c.restore();
+      }
+    }
+  }
+
+  function bodyGradient(c, s) {
+    const g = geo;
+    const grad = c.createLinearGradient(g.left, g.top, g.right, g.bottom);
+    if (s.kind === "ceramic") {
+      grad.addColorStop(0, s.bodyTop);
+      grad.addColorStop(0.55, s.bodyMid);
+      grad.addColorStop(1, s.bodyBot);
+    } else if (s.kind === "iron") {
+      grad.addColorStop(0, s.bodyTop);
+      grad.addColorStop(0.5, s.bodyMid);
+      grad.addColorStop(1, s.bodyBot);
+    } else {
+      // Metal: light at the top, deep in the middle, dark at the base
+      grad.addColorStop(0, s.bodyTop);
+      grad.addColorStop(0.45, s.bodyMid);
+      grad.addColorStop(1, s.bodyBot);
+    }
+    return grad;
+  }
+
+  function buildCupLayers() {
+    if (!W || !H) return;
+    const dpr = DPR;
+    for (const layer of [backLayer, frontLayer]) {
+      layer.width = Math.max(1, Math.round(W * dpr));
+      layer.height = Math.max(1, Math.round(H * dpr));
+    }
+    backCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    frontCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    backCtx.clearRect(0, 0, W, H);
+    frontCtx.clearRect(0, 0, W, H);
+    renderCupBack(backCtx, CUPS[cup]);
+    renderCupFront(frontCtx, CUPS[cup]);
+  }
+
+  // ---------- Layout ----------
+  function resize() {
+    const r = stage.getBoundingClientRect();
+    W = r.width;
+    H = r.height;
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    layoutCup();
+    buildCupLayers();
+    const s = scale();
+    for (const b of bodies) {
+      b.r = b.gift.r * SIZE * s;
+      b.mass = b.r * b.r;
+      b.invM = 1 / b.mass;
+      b.x = Math.min(wallR - b.r, Math.max(wallL + b.r, b.x));
+      b.y = Math.min(floor - b.r, b.y);
+    }
+  }
+
+  // ---------- Gift bodies ----------
+  function makeBody(gift, x, y) {
+    const r = gift.r * SIZE * scale();
+    return {
+      gift, x, y,
+      vx: 0, vy: 0,
+      r,
+      mass: r * r,
+      invM: 1 / (r * r),
+      angle: (Math.random() - 0.5) * 0.2,
+      spin: 0,
+      squash: 0
+    };
+  }
+
+  function spawn(gift, atX) {
+    if (bodies.length > 80) bodies.shift();
+    const r = gift.r * SIZE * scale();
+    const x = atX != null ? atX : wallL + r + Math.random() * (wallR - wallL - 2 * r);
+    bodies.push(makeBody(gift, x, -r - Math.random() * 70));
+  }
+
+  function sendGift(gift) {
+    if (gift.count > 1) {
+      for (let i = 0; i < gift.count; i++) setTimeout(() => spawn(gift), i * 70);
+    } else {
+      spawn(gift);
+    }
+    total += gift.value;
+    updateHud();
+    showToast(gift);
+  }
+
+  function showToast(gift) {
+    toastEl.innerHTML = '<img src="' + gift.img + '" alt=""><span><b>milo</b> sent ' + gift.label + '</span>';
+    toastEl.classList.add("show");
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => toastEl.classList.remove("show"), 1500);
+  }
+
+  function updateHud() {
+    document.getElementById("jar-total").textContent = total.toLocaleString("en-US");
+    document.getElementById("jar-fill").style.width = Math.min(100, (total / GOAL) * 100) + "%";
+  }
+
+  // ---------- Physics ----------
+  function step(dt) {
+    for (const b of bodies) {
+      b.vy += 2100 * dt;
+      b.vx *= 0.999;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.angle += b.spin * dt;
+      b.angle = Math.max(-0.18, Math.min(0.18, b.angle));
+      b.spin *= 0.98;
+      b.squash = Math.max(0, b.squash - dt * 6);
+    }
+
+    for (const b of bodies) {
+      if (b.x - b.r < wallL) {
+        b.x = wallL + b.r;
+        b.vx = Math.abs(b.vx) * REST;
+        b.spin += (Math.random() - 0.5) * 0.5;
+      } else if (b.x + b.r > wallR) {
+        b.x = wallR - b.r;
+        b.vx = -Math.abs(b.vx) * REST;
+        b.spin += (Math.random() - 0.5) * 0.5;
+      }
+
+      if (b.y + b.r > floor) {
+        const impact = b.vy;
+        b.y = floor - b.r;
+        if (Math.abs(impact) > 40) {
+          b.vy = -Math.abs(impact) * REST;
+          if (Math.abs(impact) > 260) burst(b.x, floor - 2, TIERS[b.gift.tier].glow);
+        } else {
+          b.vy = 0;
+        }
+        b.vx *= 0.94;
+        b.spin *= 0.9;
+        b.squash = Math.min(1, 0.35 + Math.abs(impact) / 900);
+      }
+    }
+
+    for (let iter = 0; iter < 3; iter++) {
+      for (let i = 0; i < bodies.length; i++) {
+        const a = bodies[i];
+        for (let j = i + 1; j < bodies.length; j++) {
+          const b = bodies[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const min = a.r + b.r;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= min * min || d2 === 0) continue;
+
+          const d = Math.sqrt(d2);
+          const nx = dx / d;
+          const ny = dy / d;
+          const overlap = min - d;
+          const totalMass = a.mass + b.mass;
+
+          a.x -= nx * overlap * (b.mass / totalMass) * 0.9;
+          a.y -= ny * overlap * (b.mass / totalMass) * 0.9;
+          b.x += nx * overlap * (a.mass / totalMass) * 0.9;
+          b.y += ny * overlap * (a.mass / totalMass) * 0.9;
+
+          const rvx = b.vx - a.vx;
+          const rvy = b.vy - a.vy;
+          const vel = rvx * nx + rvy * ny;
+          if (vel > 0) continue;
+
+          const impulse = (-(1 + REST) * vel) / (a.invM + b.invM);
+          a.vx -= impulse * nx * a.invM;
+          a.vy -= impulse * ny * a.invM;
+          b.vx += impulse * nx * b.invM;
+          b.vy += impulse * ny * b.invM;
+
+          a.spin += (Math.random() - 0.5) * 0.35;
+          b.spin += (Math.random() - 0.5) * 0.35;
+        }
+      }
+    }
+
+    for (const p of particles) {
+      p.vy += 900 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+    }
+    particles = particles.filter(p => p.life > 0);
+    bodies = bodies.filter(b => b.y < H + 300);
+  }
+
+  function burst(x, y, color) {
+    for (let i = 0; i < 6; i++) {
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+      const speed = 70 + Math.random() * 180;
+      particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        r: 1.4 + Math.random() * 2,
+        life: 0.45 + Math.random() * 0.2,
+        max: 0.65,
+        color
+      });
+    }
+  }
+
+  // ---------- Drawing ----------
+  function drawBodies() {
+    for (const b of bodies) {
+      const t = TIERS[b.gift.tier];
+      const img = IMAGES.get(b.gift.img);
+
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle * 0.5);
+      const sq = b.squash * 0.18;
+      ctx.scale(1 + sq, 1 - sq);
+
+      if (img && img.complete && img.naturalWidth) {
+        const box = b.r * 1.9;
+        const s = box / Math.max(img.naturalWidth, img.naturalHeight);
+        const w = img.naturalWidth * s;
+        const h = img.naturalHeight * s;
+        if (b.r > 23) {
+          ctx.shadowColor = t.glow;
+          ctx.shadowBlur = b.r * 0.9;
+        }
+        ctx.drawImage(img, -w / 2, -h / 2, w, h);
+      } else {
+        const grd = ctx.createRadialGradient(-b.r * 0.35, -b.r * 0.4, b.r * 0.15, 0, 0, b.r);
+        grd.addColorStop(0, "#f1f5f9");
+        grd.addColorStop(1, "#64748b");
+        ctx.shadowColor = t.glow;
+        ctx.shadowBlur = b.r * 0.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, b.r, 0, TAU);
+        ctx.fillStyle = grd;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "rgba(255,255,255,.55)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.font = Math.round(b.r * 1.12) + 'px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(b.gift.emoji, 0, 1);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.max);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function clipToVessel() {
+    const s = CUPS[cup];
+    ctx.beginPath();
+    ctx.rect(-10, -10, W + 20, geo.top + 4);
+    addVessel(ctx, s.wall + 2, s.taper, Math.max(6, s.radius - 8), s.base, 8);
+    ctx.clip();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(backLayer, 0, 0, W, H);
+
+    // Gifts stay inside the vessel: above the rim they fall freely, below it
+    // they are clipped to the cavity.
+    ctx.save();
+    clipToVessel();
+    drawBodies();
+    drawParticles();
+    ctx.restore();
+
+    ctx.drawImage(frontLayer, 0, 0, W, H);
+
+    // A slow glint travelling along the rim
+    const t = performance.now() / 6500;
+    const a = Math.PI * (1.05 + Math.sin(t) * 0.42);
+    const gx = geo.cx + Math.cos(a) * (geo.w / 2 - 5);
+    const gy = geo.top + Math.sin(a) * 9;
+    const gl = ctx.createRadialGradient(gx, gy, 0, gx, gy, 20);
+    gl.addColorStop(0, "rgba(255,255,255,.5)");
+    gl.addColorStop(0.4, "rgba(255,255,255,.16)");
+    gl.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = gl;
+    ctx.beginPath();
+    ctx.arc(gx, gy, 20, 0, TAU);
+    ctx.fill();
+  }
+
+  // ---------- Loop ----------
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.033, (now - last) / 1000);
+    last = now;
+    const steps = Math.max(1, Math.round(dt / (1 / 120)));
+    for (let i = 0; i < steps; i++) step(dt / steps);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- Seeding (for screenshots and previews) ----------
+  function seedJar(n) {
+    const r = 18 * SIZE * scale();
+    const cols = 4;
+    const usable = wallR - wallL;
+    let placed = 0;
+    for (let row = 0; placed < n; row++) {
+      for (let col = 0; col < cols && placed < n; col++) {
+        const x = wallL + r + col * ((usable - 2 * r) / (cols - 1));
+        const y = floor - r - row * (r * 2.04);
+        const gift = GIFTS[Math.floor(Math.random() * GIFTS.length)];
+        bodies.push(makeBody(gift, x + (Math.random() - 0.5) * 10, y));
+        placed++;
+      }
+    }
+    for (let i = 0; i < 360; i++) step(1 / 120);
+    updateHud();
+  }
+
+  // ---------- Controls ----------
+  const cupGrid = document.getElementById("cup-grid");
+  Object.entries(CUPS).forEach(([id, s]) => {
+    const btn = document.createElement("button");
+    btn.className = "cup-btn" + (id === cup ? " active" : "");
+    btn.innerHTML = '<span class="swatch" style="background:linear-gradient(135deg,' + s.swatch[0] + ',' + s.swatch[1] + ')"></span>' + s.label;
+    btn.addEventListener("click", () => {
+      cup = id;
+      document.querySelectorAll(".cup-btn").forEach(b => b.classList.toggle("active", b === btn));
+      layoutCup();
+      buildCupLayers();
+      const sc = scale();
+      for (const b of bodies) {
+        b.x = Math.min(wallR - b.r, Math.max(wallL + b.r, b.x));
+        b.y = Math.min(floor - b.r, b.y);
+      }
+    });
+    cupGrid.appendChild(btn);
+  });
+
+  const giftGrid = document.getElementById("gift-grid");
+  GIFTS.forEach(gift => {
+    const btn = document.createElement("button");
+    btn.className = "gift-btn";
+    btn.innerHTML = '<img src="' + gift.img + '" alt="">' + gift.label;
+    btn.addEventListener("click", () => sendGift(gift));
+    giftGrid.appendChild(btn);
+  });
+
+  document.getElementById("burst").addEventListener("click", () => {
+    for (let i = 0; i < 20; i++) {
+      setTimeout(() => sendGift(GIFTS[Math.floor(Math.random() * GIFTS.length)]), i * 110);
+    }
+  });
+
+  document.getElementById("reset").addEventListener("click", () => {
+    bodies = [];
+    particles = [];
+    total = 0;
+    updateHud();
+  });
+
+  const bounce = document.getElementById("bounce");
+  bounce.addEventListener("input", () => {
+    REST = bounce.value / 100;
+    document.getElementById("bounce-out").textContent = bounce.value + "%";
+  });
+
+  const size = document.getElementById("size");
+  size.addEventListener("input", () => {
+    SIZE = size.value / 100;
+    document.getElementById("size-out").textContent = size.value + "%";
+    const s = scale();
+    for (const b of bodies) {
+      b.r = b.gift.r * SIZE * s;
+      b.mass = b.r * b.r;
+      b.invM = 1 / b.mass;
+    }
+  });
+
+  // ---------- Start ----------
+  const params = new URLSearchParams(location.search);
+  if (CUPS[params.get("cup")]) {
+    cup = params.get("cup");
+    cupGrid.querySelectorAll(".cup-btn").forEach((b, i) => {
+      b.classList.toggle("active", Object.keys(CUPS)[i] === cup);
+    });
+  }
+
+  const sizeParam = parseInt(params.get("size") || "0", 10);
+  if (sizeParam > 0) {
+    SIZE = sizeParam / 100;
+    document.getElementById("size").value = sizeParam;
+    document.getElementById("size-out").textContent = sizeParam + "%";
+  }
+
+  resize();
+  updateHud();
+
+  const seed = parseInt(params.get("seed") || "0", 10);
+  if (seed > 0) seedJar(seed);
+
+  if (params.get("auto") === "1") {
+    setInterval(() => sendGift(GIFTS[Math.floor(Math.random() * GIFTS.length)]), 900);
+  }
+
+  window.addEventListener("resize", resize);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

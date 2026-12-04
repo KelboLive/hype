@@ -1,0 +1,42 @@
+# Rust build output
+/target/
+**/target/
+
+# Legacy Node experiment and dependencies
+/spike/
+**/node_modules/
+
+# Tauri generated bundles and staging
+/src-tauri/gen/
+/src-tauri/binaries/
+/src-tauri/ui-preview/
+
+# Local data and personal history
+viewers.json
+**/viewers.json
+rules.json
+**/rules.json
+layout.json
+**/layout.json
+
+# Logs, PID files and build logs
+*.log
+*.err
+*.pid
+
+# Secrets and signing keys (never commit these)
+*.key
+*.key.pub
+*.pem
+.env
+.env.*
+
+# Installer and update artifacts
+**/bundle/
+**/updates/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hype — LIVE toolkit</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Icons -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></symbol>
+    <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></g></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/></g></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.6-.7L3 21l1.8-5.4A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><img class="brand-mark" src="brand/hype.svg" alt=""><span class="brand-name">Hype</span></div>
+    <nav class="nav">
+      <button class="nav-item active" data-screen="home"><svg class="icon"><use href="#i-home"/></svg><span>Home</span></button>
+      <button class="nav-item" data-screen="events"><svg class="icon"><use href="#i-activity"/></svg><span>Events</span></button>
+      <button class="nav-item" data-screen="alerts"><svg class="icon"><use href="#i-bell"/></svg><span>Alerts</span></button>
+      <button class="nav-item" data-screen="overlays"><svg class="icon"><use href="#i-layout"/></svg><span>Overlays</span></button>
+      <button class="nav-item" data-screen="voices"><svg class="icon"><use href="#i-mic"/></svg><span>Voices</span></button>
+      <button class="nav-item" data-screen="viewers"><svg class="icon"><use href="#i-users"/></svg><span>Viewers</span></button>
+      <button class="nav-item" data-screen="reports"><svg class="icon"><use href="#i-chart"/></svg><span>Reports</span></button>
+      <button class="nav-item" data-screen="integrations"><svg class="icon"><use href="#i-link"/></svg><span>Integrations</span></button>
+      <button class="nav-item" data-screen="settings"><svg class="icon"><use href="#i-settings"/></svg><span>Settings</span></button>
+    </nav>
+    <div class="sidebar-account">
+      <span class="avatar">M</span>
+      <span class="account-text"><span class="account-name">milo.plays</span><br><span class="account-sub">TikTok account</span></span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <span class="eyebrow">Studio</span>
+      <span class="live-chip" data-live-chip><span class="live-dot"></span><span data-live-label>LIVE</span></span>
+      <div class="spacer"></div>
+      <button class="searchbox" id="open-palette" type="button" aria-label="Search or run a command" title="Search or run a command (Ctrl K)">
+        <svg class="icon icon-sm"><use href="#i-search"/></svg><span>Search or run a command</span><kbd>Ctrl K</kbd>
+      </button>
+      <div class="notif-wrap">
+        <button class="icon-btn" id="notif-btn" aria-label="Notifications" title="Notifications">
+          <svg class="icon"><use href="#i-bell"/></svg>
+          <span class="notif-dot" id="notif-dot"></span>
+        </button>
+        <div class="notif-panel" id="notif-panel" hidden>
+          <div class="notif-head">Notifications <span class="pill">2 new</span></div>
+          <button class="notif-item" data-screen="integrations">
+            <span class="notif-ico warn">!</span>
+            <span><b>GoXLR Utility is not running</b><small>Ducking is paused. Open Integrations to reconnect.</small></span>
+          </button>
+          <button class="notif-item" data-screen="overlays">
+            <span class="notif-ico ok">✓</span>
+            <span><b>Overlay seen by OBS</b><small>Last event arrived 3 seconds ago.</small></span>
+          </button>
+          <button class="notif-item" data-screen="settings">
+            <span class="notif-ico info">i</span>
+            <span><b>Update available</b><small>Version 0.1.1 is ready to install.</small></span>
+          </button>
+        </div>
+      </div>
+      <span class="avatar sm">M</span>
+    </div>
+    <p class="proto-note" id="preview-banner">UI preview. The buttons respond, but nothing is connected to TikTok or OBS yet. Sample names and numbers are placeholders.</p>
+
+    <!-- HOME -->
+    <section class="screen active" id="screen-home">
+      <div class="hero">
+        <div>
+          <span class="live-chip" data-live-chip><span class="live-dot"></span><span data-live-label>LIVE</span></span>
+          <h1>Good evening, milo.</h1>
+          <p class="lead">Your overlay is live in OBS, and your rules are running. Everything is connected.</p>
+          <div class="row">
+            <button class="btn btn-primary" data-copy="#overlay-url"><svg class="icon"><use href="#i-copy"/></svg>Copy overlay link</button>
+            <button class="btn">Open a preview</button>
+          </div>
+        </div>
+        <div class="hero-side">
+          <div class="eyebrow">Events per minute</div>
+          <div class="spark-value">38</div>
+          <svg class="spark" viewBox="0 0 220 64" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#2dd4bf" stop-opacity="0.4"/>
+                <stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <path d="M0 52 L14 46 L28 49 L42 38 L56 41 L70 30 L84 34 L98 26 L112 29 L126 18 L140 22 L154 14 L168 20 L182 10 L196 15 L210 7 L220 11 L220 64 L0 64 Z" fill="url(#sparkFill)"/>
+            <path d="M0 52 L14 46 L28 49 L42 38 L56 41 L70 30 L84 34 L98 26 L112 29 L126 18 L140 22 L154 14 L168 20 L182 10 L196 15 L210 7 L220 11" fill="none" stroke="#2dd4bf" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <div class="row" style="gap:18px;margin-top:10px">
+            <span class="mini"><b id="home-viewers">486</b> viewers</span>
+            <span class="mini"><b id="home-uptime">2 h 43 m</b> live</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card setup-card">
+        <div class="card-head">
+          <div>
+            <h2>Get ready to go live</h2>
+            <p class="muted" style="margin:2px 0 0">Four quick checks before you start.</p>
+          </div>
+          <span class="pill" id="setup-progress">3 of 4 done</span>
+        </div>
+        <div class="setup-steps">
+          <div class="setup-step done"><span class="s-check">✓</span><div><b>Connect TikTok</b><small>@milo.plays is connected</small></div></div>
+          <div class="setup-step done"><span class="s-check">✓</span><div><b>Add the overlay</b><small>OBS is showing the browser source</small></div></div>
+          <div class="setup-step done"><span class="s-check">✓</span><div><b>Set up an alert</b><small>Gift alert is enabled</small></div></div>
+          <button class="setup-step" id="setup-test" type="button"><span class="s-check">4</span><div><b>Test on stream</b><small>Send a test gift to the overlay</small></div></button>
+        </div>
+      </div>
+
+      <div class="grid-4 stats">
+        <div class="card stat"><div class="stat-top"><div class="stat-label">TikTok</div><span class="chip-icon"><svg class="icon icon-sm"><use href="#i-zap"/></svg></span></div><div class="stat-value"><span class="dot"></span>Connected</div></div>
+        <div class="card stat"><div class="stat-top"><div class="stat-label">Overlay</div><span class="chip-icon"><svg class="icon icon-sm"><use href="#i-layout"/></svg></span></div><div class="stat-value"><span class="dot"></span>Connected</div></div>
+        <div class="card stat"><div class="stat-top"><div class="stat-label">OBS</div><span class="chip-icon"><svg class="icon icon-sm"><use href="#i-eye"/></svg></span></div><div class="stat-value"><span class="dot"></span>Connected</div></div>
+        <div class="card stat"><div class="stat-top"><div class="stat-label">Last event</div><span class="chip-icon"><svg class="icon icon-sm"><use href="#i-clock"/></svg></span></div><div class="stat-value" id="last-event">3 s ago</div></div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-head">
+          <div>
+            <h2>Overlay link</h2>
+            <p class="muted">Add it once as a browser source, at 1080 x 1920.</p>
+          </div>
+          <button class="btn" data-copy="#overlay-url"><svg class="icon"><use href="#i-copy"/></svg>Copy overlay link</button>
+        </div>
+        <input class="input" id="overlay-url" readonly style="width:100%" value="http://127.0.0.1:7788/overlay.html?token=7f3a9c">
+        <div class="row" style="margin-top:14px">
+          <span class="item-sub" style="margin-right:4px">Test an event:</span>
+          <button class="btn" data-test="gift">Test gift</button>
+          <button class="btn" data-test="follow">Test follow</button>
+          <button class="btn" data-test="like">Test like</button>
+          <button class="btn" data-test="chat">Test chat</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Recent activity</h2>
+          <label class="switch-label"><span class="toggle"><input type="checkbox" id="demo-events" checked><i></i></span>Simulate live events</label>
+        </div>
+        <div class="activity" id="activity">
+          <div class="activity-row"><span class="time">21:04</span><span class="ev-icon gift"><svg class="icon"><use href="#i-gift"/></svg></span><span>Rose x5 from milo</span><span class="tag">Gift alert</span></div>
+          <div class="activity-row"><span class="time">21:03</span><span class="ev-icon follow"><svg class="icon"><use href="#i-users"/></svg></span><span>ana followed</span><span class="tag">Follow alert</span></div>
+          <div class="activity-row"><span class="time">21:03</span><span class="ev-icon gift"><svg class="icon"><use href="#i-gift"/></svg></span><span>Kofi sent a Lion</span><span class="tag">Big gift alert</span></div>
+          <div class="activity-row"><span class="time">21:01</span><span class="ev-icon like"><svg class="icon"><use href="#i-heart"/></svg></span><span>Jules liked the stream x24</span><span class="tag">Like goal +24</span></div>
+          <div class="activity-row"><span class="time">21:01</span><span class="ev-icon share"><svg class="icon"><use href="#i-share"/></svg></span><span>zoe shared the stream</span><span class="tag">Share</span></div>
+          <div class="activity-row"><span class="time">21:00</span><span class="ev-icon voice"><svg class="icon"><use href="#i-volume"/></svg></span><span>sam wrote: this is so fun</span><span class="tag">Read aloud</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- EVENTS -->
+    <section class="screen" id="screen-events">
+      <div class="page-head">
+        <div>
+          <h1>Event console</h1>
+          <p class="lead" style="margin:0">Every join, chat, gift and follow as it happens. Replay the last minute to test overlays without a second account.</p>
+        </div>
+        <div class="row" style="gap:8px">
+          <button class="btn" id="events-pause" type="button">Pause</button>
+          <button class="btn" id="events-clear" type="button">Clear</button>
+          <button class="btn btn-primary" id="events-replay" type="button">Replay last 60s</button>
+        </div>
+      </div>
+
+      <div class="card event-summary">
+        <div class="event-summary-item"><b id="event-total">0</b><span>Events</span></div>
+        <div class="event-summary-item"><b id="event-joins">0</b><span>Joins</span></div>
+        <div class="event-summary-item"><b id="event-chats">0</b><span>Chats</span></div>
+        <div class="event-summary-item"><b id="event-gifts">0</b><span>Gifts</span></div>
+        <div class="event-summary-item"><b id="event-likes">0</b><span>Likes</span></div>
+        <div class="event-summary-item"><b id="event-follows">0</b><span>Follows</span></div>
+        <div class="event-summary-item"><b id="event-rate">0</b><span>Last 60s</span></div>
+      </div>
+
+      <div class="card event-console">
+        <div class="event-toolbar">
+          <div class="seg event-filter" id="event-filter" role="group" aria-label="Filter events">
+            <button type="button" data-filter="all" class="on">All</button>
+            <button type="button" data-filter="join">Joins</button>
+            <button type="button" data-filter="chat">Chat</button>
+            <button type="button" data-filter="gift">Gifts</button>
+            <button type="button" data-filter="like">Likes</button>
+            <button type="button" data-filter="follow">Follows</button>
+          </div>
+          <input class="input" id="event-search" placeholder="Search user or message" autocomplete="off">
+          <span class="item-sub" id="event-shown">0 shown</span>
+        </div>
+
+        <div class="event-replay" id="event-replay-bar" hidden>
+          <span class="pill">Replay</span>
+          <div class="event-progress"><i id="event-progress"></i></div>
+          <span class="item-sub" id="event-replay-count">0 / 0</span>
+          <span class="item-sub" id="event-replay-last"></span>
+          <button class="btn sm" id="event-replay-stop" type="button">Stop</button>
+        </div>
+
+        <div class="event-list" id="event-list"></div>
+        <div class="event-empty" id="event-empty">
+          <b>Waiting for events</b>
+          <span>Start the bridge and go live, or replay the last minute.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ALERTS -->
+    <section class="screen" id="screen-alerts">
+      <div class="page-head">
+        <div>
+          <h1>Alerts</h1>
+          <p class="lead" style="margin:0">Pick the event, add optional filters, then stack the actions it should run.</p>
+        </div>
+        <div class="row" style="gap:12px">
+          <span class="save-state" id="rule-save-state">Saved</span>
+          <button class="btn btn-primary" id="alert-test" data-tip="Preview this rule on the overlay without waiting for a real event."><svg class="icon"><use href="#i-play"/></svg>Test rule</button>
+        </div>
+      </div>
+      <div class="split">
+        <div class="card" id="alert-rules" style="padding:10px">
+          <h2 style="padding:6px 8px 4px;margin:0 0 6px">Rules</h2>
+          <div id="rule-list"></div>
+          <button class="btn btn-dashed" id="new-rule" type="button" data-tip="Create a new rule and name it in the editor. Add actions one at a time."><svg class="icon icon-sm"><use href="#i-plus"/></svg>New rule</button>
+        </div>
+
+        <div class="card alert-editor" id="rule-editor">
+          <div class="card-head">
+            <div class="rule-heading">
+              <span class="chip-icon rule-icon"><svg class="icon icon-sm"><use id="alert-icon" href="#i-gift"/></svg></span>
+              <div style="min-width:0">
+                <input class="rule-title-input" id="alert-title" value="Gift alert" aria-label="Rule name" data-tip="Name this rule. It is only used inside Hype.">
+                <div class="item-sub" id="alert-sub" style="margin-top:2px">When a gift arrives</div>
+              </div>
+            </div>
+            <label class="switch-label"><span class="toggle"><input type="checkbox" id="rule-enabled" checked><i></i></span>Enabled</label>
+          </div>
+
+          <div class="rule-section" style="margin-top:16px">
+            <div class="rule-label"><span class="rule-step">1</span> When <span id="trigger-label">a gift arrives</span></div>
+            <div class="field" style="max-width:560px">
+              <label data-tip="Pick the event that starts this rule.">Event</label>
+              <select class="select" id="rule-event">
+                <option value="gift">A gift arrives</option>
+                <option value="follow">Someone follows</option>
+                <option value="like">A like milestone is reached</option>
+                <option value="chat">A chat message arrives</option>
+                <option value="share">Someone shares the LIVE</option>
+              </select>
+            </div>
+
+            <div class="trigger-fields" data-event="gift">
+              <div class="grid-2" style="max-width:560px;margin-top:12px">
+                <div class="field"><label data-tip="Match one gift, or let every gift start this rule.">Gift</label><select class="select" id="trigger-gift"><option>Any gift</option><option>Rose</option><option>Lion</option><option>TikTok Universe</option></select></div>
+                <div class="field"><label data-tip="Filter by the coin value of a single gift.">Value</label><select class="select" id="trigger-gift-value"><option>Any value</option><option>At least 99 coins</option><option>At least 999 coins</option><option>At least 9,999 coins</option></select></div>
+              </div>
+            </div>
+
+            <div class="trigger-fields" data-event="follow" hidden>
+              <div class="grid-2" style="max-width:560px;margin-top:12px">
+                <div class="field"><label data-tip="Limit the rule to new followers or everyone who follows.">Who</label><select class="select" id="trigger-follow-who"><option>New followers</option><option>Everyone who follows</option></select></div>
+                <div class="field"><label data-tip="Wait before another follow alert can fire.">Cooldown</label><select class="select" id="trigger-follow-cooldown"><option>Once per viewer</option><option>No cooldown</option></select></div>
+              </div>
+            </div>
+
+            <div class="trigger-fields" data-event="like" hidden>
+              <div class="field" style="max-width:340px;margin-top:12px">
+                <label data-tip="The goal bar advances by this step forever — 50k, 100k, 150k — and the rule fires at each milestone.">Goal step</label>
+                <div class="inline-field"><input class="input" type="number" id="trigger-like-goal" value="50000" min="1" style="width:120px"><span class="item-sub">likes</span></div>
+                <div class="goal-presets">
+                  <button class="goal-preset" type="button" data-goal-step="5000">5k</button>
+                  <button class="goal-preset" type="button" data-goal-step="10000">10k</button>
+                  <button class="goal-preset" type="button" data-goal-step="25000">25k</button>
+                  <button class="goal-preset active" type="button" data-goal-step="50000">50k</button>
+                  <button class="goal-preset" type="button" data-goal-step="100000">100k</button>
+                </div>
+                <span class="item-sub">No cap: 50k → 100k → 150k → 200k, and so on.</span>
+              </div>
+            </div>
+
+            <div class="trigger-fields" data-event="chat" hidden>
+              <div class="grid-2" style="max-width:560px;margin-top:12px">
+                <div class="field"><label data-tip="Only match messages containing this text. Leave blank to match every message.">Contains</label><input class="input" id="trigger-chat-contains" placeholder="e.g. !hype"></div>
+                <div class="field"><label data-tip="Limit the rule to one group of viewers.">From</label><select class="select" id="trigger-chat-from"><option>Everyone</option><option>Followers</option><option>Subscribers</option><option>VIPs only</option></select></div>
+              </div>
+            </div>
+
+            <div class="trigger-fields" data-event="share" hidden>
+              <p class="item-sub" style="margin:12px 0 0">Runs every time someone shares the LIVE to their story or friends.</p>
+            </div>
+          </div>
+
+          <div class="rule-section">
+            <div class="rule-label"><span class="rule-step">2</span> Only if <span>optional</span></div>
+            <div class="filter-list" id="filter-list"></div>
+            <button class="btn btn-dashed sm" type="button" id="filter-add" data-tip="Add a condition. Every condition must be true before the actions run."><svg class="icon icon-sm"><use href="#i-plus"/></svg>Add filter</button>
+          </div>
+
+          <div class="rule-section">
+            <div class="rule-label"><span class="rule-step">3</span> Then do this <span id="action-count"></span></div>
+            <div class="action-list" id="action-list">
+              <article class="action-card" data-action="alert" data-open="true">
+                <div class="action-head">
+                  <span class="num-badge">1</span>
+                  <span class="action-icon"><svg class="icon icon-sm"><use href="#i-layout"/></svg></span>
+                  <div class="action-meta"><b>Show alert</b><span class="action-summary" id="sum-alert">Gift burst · gift art · 4s</span></div>
+                  <label class="switch-label action-switch" data-tip="Turn this action on or off without deleting it."><span class="toggle"><input type="checkbox" class="action-enabled" checked><i></i></span></label>
+                  <button class="action-chevron" type="button" aria-label="Show settings" data-tip="Show or hide this action's settings."><svg class="icon icon-sm"><use href="#i-chevron"/></svg></button>
+                  <button class="action-remove" type="button" aria-label="Remove action" data-tip="Remove this action. Add it back from Add action.">×</button>
+                </div>
+                <div class="action-body">
+                  <div class="grid-2">
+                    <div class="field"><label data-tip="Choose the animation used for the alert.">Layout</label><select class="select" id="alert-layout"><option>Gift burst</option><option>Spotlight</option><option>Slide in</option><option>Minimal toast</option></select></div>
+                    <div class="field"><label data-tip="How long the alert stays on screen.">Duration</label><select class="select" id="alert-duration"><option>3 seconds</option><option selected>4 seconds</option><option>5 seconds</option><option>Until the next alert</option></select></div>
+                  </div>
+                  <div class="media-grid" style="margin-top:14px">
+                    <div class="media-drop" id="media-drop">
+                      <input type="file" id="media-input" accept="image/png,image/webp,image/gif,image/apng,image/svg+xml" hidden>
+                      <div class="media-preview"><img id="media-img" src="gifts/lion.png" alt=""></div>
+                      <div class="media-copy">
+                        <b id="media-title">Using each gift's own art</b>
+                        <span id="media-hint">Every gift shows its own artwork. Upload a transparent PNG or WebP to use one image for all gifts in this rule.</span>
+                        <div class="row">
+                          <button class="btn sm" id="media-choose" type="button">Choose image</button>
+                          <button class="btn sm" id="media-reset" type="button" hidden>Use gift art</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="fields">
+                      <label class="check" data-tip="On: use the gift's artwork. Off: use your uploaded image."><input type="checkbox" id="use-gift-art" checked>Use the gift's own art</label>
+                      <span class="item-sub">Transparent PNG or WebP works best. Uploads stay on this PC.</span>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="action-card" data-action="sound" data-open="false">
+                <div class="action-head">
+                  <span class="num-badge">2</span>
+                  <span class="action-icon"><svg class="icon icon-sm"><use href="#i-volume"/></svg></span>
+                  <div class="action-meta"><b>Play sound</b><span class="action-summary" id="sum-sound">Chime · 3s · 80%</span></div>
+                  <label class="switch-label action-switch" data-tip="Turn this action on or off without deleting it."><span class="toggle"><input type="checkbox" class="action-enabled" checked><i></i></span></label>
+                  <button class="action-chevron" type="button" aria-label="Show settings" data-tip="Show or hide this action's settings."><svg class="icon icon-sm"><use href="#i-chevron"/></svg></button>
+                  <button class="action-remove" type="button" aria-label="Remove action" data-tip="Remove this action. Add it back from Add action.">×</button>
+                </div>
+                <div class="action-body">
+                  <div class="sound-current">
+                    <span class="sound-badge"><svg class="icon icon-sm"><use href="#i-volume"/></svg><span id="sound-current">Chime</span></span>
+                    <div class="row">
+                      <button class="btn sm" id="sound-test" type="button" data-tip="Preview the selected sound with the current trim and volume.">Preview</button>
+                      <button class="btn sm" id="sound-show" type="button" data-tip="Open the bundled sound library and your uploads.">Browse library</button>
+                      <button class="btn sm" id="sound-upload-btn" type="button" data-tip="Add an audio file from this PC. It stays local.">Upload sound</button>
+                      <input type="file" id="sound-input" accept="audio/*" hidden>
+                      <input type="file" id="sound-pack-input" accept="audio/*" multiple hidden>
+                    </div>
+                  </div>
+                  <div class="sound-options">
+                    <label class="sound-trim" data-tip="Music is trimmed to a short snippet so alerts stay snappy.">Play for
+                      <select class="select" id="sound-trim">
+                        <option value="1">1 second</option>
+                        <option value="2">2 seconds</option>
+                        <option value="3" selected>3 seconds</option>
+                        <option value="5">5 seconds</option>
+                        <option value="0">Full length</option>
+                      </select>
+                    </label>
+                    <label class="sound-trim" data-tip="Alert volume. This does not affect your microphone.">Volume
+                      <input class="range" type="range" id="sound-volume" min="0" max="100" value="80" style="width:110px">
+                    </label>
+                    <span class="item-sub" id="sound-duration"></span>
+                  </div>
+                  <div class="sound-panel" id="sound-panel" hidden>
+                    <div class="row">
+                      <input class="input" id="sound-search" placeholder="Search the sound library" style="flex:1">
+                    </div>
+                    <div class="chips" id="sound-cats" style="margin-top:10px"></div>
+                    <div class="sound-grid" id="sound-grid"></div>
+                    <div class="row" style="margin-top:10px">
+                      <button class="btn sm" id="sound-pack-btn" type="button" data-tip="Import several audio files at once as a pack.">Import a pack</button>
+                    </div>
+                    <p class="sound-note">The built-in library ships with the app and is free to use on stream. Uploaded sounds stay on this PC.</p>
+                  </div>
+                </div>
+              </article>
+
+              <article class="action-card" data-action="tts" data-open="false">
+                <div class="action-head">
+                  <span class="num-badge">3</span>
+                  <span class="action-icon"><svg class="icon icon-sm"><use href="#i-mic"/></svg></span>
+                  <div class="action-meta"><b>Text to speech</b><span class="action-summary" id="sum-tts">Event default voice</span></div>
+                  <label class="switch-label action-switch" data-tip="Turn this action on or off without deleting it."><span class="toggle"><input type="checkbox" class="action-enabled" checked><i></i></span></label>
+                  <button class="action-chevron" type="button" aria-label="Show settings" data-tip="Show or hide this action's settings."><svg class="icon icon-sm"><use href="#i-chevron"/></svg></button>
+                  <button class="action-remove" type="button" aria-label="Remove action" data-tip="Remove this action. Add it back from Add action.">×</button>
+                </div>
+                <div class="action-body">
+                  <div class="grid-2">
+                    <div class="field"><label data-tip="Overrides the event default voice for this rule.">Voice</label>
+                      <div class="inline-select">
+                        <select class="select" id="alert-voice"></select>
+                        <button class="play" id="alert-voice-play" type="button" aria-label="Preview this voice" title="Preview this voice"><svg class="icon"><use href="#i-play"/></svg></button>
+                      </div>
+                    </div>
+                    <div class="field"><label data-tip="Use {user}, {gift} and {count} to insert live values.">Say</label><input class="input" id="tts-template" value="{user} sent {gift}!"></div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="action-card" data-action="wait" data-open="false">
+                <div class="action-head">
+                  <span class="num-badge">4</span>
+                  <span class="action-icon"><svg class="icon icon-sm"><use href="#i-clock"/></svg></span>
+                  <div class="action-meta"><b>Wait</b><span class="action-summary" id="sum-wait">1 second</span></div>
+                  <label class="switch-label action-switch" data-tip="Turn this action on or off without deleting it."><span class="toggle"><input type="checkbox" class="action-enabled" checked><i></i></span></label>
+                  <button class="action-chevron" type="button" aria-label="Show settings" data-tip="Show or hide this action's settings."><svg class="icon icon-sm"><use href="#i-chevron"/></svg></button>
+                  <button class="action-remove" type="button" aria-label="Remove action" data-tip="Remove this action. Add it back from Add action.">×</button>
+                </div>
+                <div class="action-body">
+                  <div class="field" style="max-width:220px"><label data-tip="Pause before the next action runs.">Wait</label>
+                    <div class="inline-field"><input class="input" type="number" id="wait-seconds" value="1" min="0" step="0.5" style="width:84px"><span class="item-sub">seconds</span></div>
+                  </div>
+                </div>
+              </article>
+            </div>
+            <p class="action-empty" id="action-empty" hidden>No actions yet. Add one below to tell Hype what to do.</p>
+
+            <div class="action-add-wrap">
+              <button class="btn btn-dashed sm" type="button" id="action-add" data-tip="Add another action. Actions run from top to bottom."><svg class="icon icon-sm"><use href="#i-plus"/></svg>Add action</button>
+              <div class="action-menu" id="action-menu" hidden></div>
+              <div id="action-stash" hidden></div>
+            </div>
+          </div>
+
+          <div class="rule-section">
+            <div class="rule-label"><span class="rule-step">4</span> Playback <span>when rules overlap</span></div>
+            <div class="grid-2" style="max-width:560px">
+              <div class="field"><label data-tip="Choose what happens when a second alert fires while one is still playing.">Queue</label><select class="select" id="playback-queue"><option>Wait in line</option><option>Interrupt what is playing</option><option>Skip if another alert is playing</option></select></div>
+              <div class="field"><label data-tip="Higher priority alerts can jump the queue.">Priority</label><select class="select" id="playback-priority"><option>Normal</option><option>Low</option><option>High</option></select></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- OVERLAYS -->
+    <section class="screen" id="screen-overlays">
+      <div class="page-head">
+        <div>
+          <h1>Overlays</h1>
+          <p class="lead" style="margin:0">Add one browser source to OBS or your broadcasting app. Drag any widget corner to scale it; the layout is shared with the overlay.</p>
+        </div>
+        <button class="btn btn-primary" data-copy="#overlay-url-2" data-tip="Copy the combined overlay URL for one browser source. Use per-widget links in the settings to place widgets separately."><svg class="icon"><use href="#i-copy"/></svg>Copy overlay link</button>
+      </div>
+      <input id="overlay-url-2" type="hidden" value="http://127.0.0.1:7788/overlay.html?token=7f3a9c">
+
+      <div class="tabs" data-tabs>
+        <button class="tab active" role="tab" data-tab="layout" data-tip="Add, position and size widgets on the 9:16 canvas.">Layout</button>
+        <button class="tab" role="tab" data-tab="appearance" data-tip="Colors, fonts, animation and opacity for the overlay.">Appearance</button>
+      </div>
+
+      <div data-panel="layout">
+        <div class="overlay-grid">
+          <div class="card palette">
+            <h2>Widgets <span class="pill" id="widget-count">4</span></h2>
+            <p class="palette-note">Add one at a time, then drag it on the phone. Drag any corner to scale the widget and its text.</p>
+            <button class="palette-item on-canvas" data-add="goal-bar"><span class="p-dot" style="--c:#5eead4"></span><span class="p-name">Goal bar</span><span class="added">On canvas</span></button>
+            <button class="palette-item on-canvas" data-add="chat-box"><span class="p-dot" style="--c:#38bdf8"></span><span class="p-name">Chat box</span><span class="added">On canvas</span></button>
+            <button class="palette-item on-canvas" data-add="gift-feed"><span class="p-dot" style="--c:#fbbf24"></span><span class="p-name">Gift feed</span><span class="added">On canvas</span></button>
+            <button class="palette-item on-canvas" data-add="top-gifter"><span class="p-dot" style="--c:#a78bfa"></span><span class="p-name">Top gifter</span><span class="added">On canvas</span></button>
+            <button class="palette-item" data-add="top-liker"><span class="p-dot" style="--c:#fb7185"></span><span class="p-name">Top liker</span><span class="added">On canvas</span></button>
+            <button class="palette-item" data-add="viewer-count"><span class="p-dot" style="--c:#34d399"></span><span class="p-name">Viewer count</span><span class="added">On canvas</span></button>
+            <button class="palette-item" data-add="alert-area"><span class="p-dot" style="--c:#fb923c"></span><span class="p-name">Alert area</span><span class="added">On canvas</span></button>
+            <button class="palette-item" data-add="effects"><span class="p-dot" style="--c:#818cf8"></span><span class="p-name">Effects</span><span class="added">On canvas</span></button>
+            <button class="btn btn-dashed" data-tip="Add a custom HTML/CSS widget later. The starter widgets above cover alerts, chat, gifts and goals.">+ Custom widget</button>
+            <button class="btn btn-dashed" id="widget-clear" data-tip="Remove every widget and start with a blank canvas. Add widgets one at a time from the list.">Clear canvas</button>
+          </div>
+
+          <div class="canvas-wrap">
+            <div class="canvas-tools">
+              <span class="item-sub">Stream preview · 9:16</span>
+              <label class="check"><input type="checkbox" id="safe-zones-toggle" data-tip="Show the areas TikTok's LIVE interface covers. Keep widgets out of the red bands." checked> Safe zones</label>
+              <select class="select" id="safe-zone-preset" data-tip="TikTok LIVE uses conservative LIVE margins. In-Feed uses TikTok's official ad safe-zone template.">
+                <option value="live">TikTok LIVE</option>
+                <option value="ads">TikTok In-Feed</option>
+              </select>
+            </div>
+            <div class="safe-zone-note" id="safe-zone-note">Top 10% · bottom 30% · right 13% · left 5%</div>
+            <div class="phone"><span class="notch"></span>
+            <div class="canvas show-safe" id="canvas" data-safe="live">
+              <div class="safe-zones" aria-hidden="true">
+                <div class="safe-zone top"><span>TikTok header</span></div>
+                <div class="safe-zone left"></div>
+                <div class="safe-zone right"><span>Actions</span></div>
+                <div class="safe-zone bottom"><span>Comments &amp; gifts</span></div>
+                <div class="safe-zone action"><span>Ad CTA</span></div>
+                <div class="safe-zone safe-outline"><span>Safe area</span></div>
+              </div>
+              <div class="cam"></div>
+              <div class="widget" data-type="top-gifter" style="left:6%;top:11%;width:46%">
+                <div class="w-title">Top gifter</div>
+                <div class="w-line"><span class="w-avatar">M</span><span>milo</span><span class="w-amount">2,150</span></div>
+                <span class="handle"></span>
+              </div>
+              <div class="widget selected" data-type="goal-bar" style="left:6%;top:22%;width:56%">
+                <div class="w-title">Like goal</div>
+                <div class="track"><div class="fill" style="width:64%"></div></div>
+                <div class="w-sub">3,204 / 50,000</div>
+                <span class="handle"></span>
+              </div>
+              <div class="widget" data-type="chat-box" style="left:6%;top:38%;width:58%">
+                <div class="w-title">Chat</div>
+                <div class="chat-line"><b>ana</b><span>hello!</span></div>
+                <div class="chat-line"><b>zoe</b><span>this is so fun</span></div>
+                <div class="chat-line"><b>sam</b><span>gg</span></div>
+                <span class="handle"></span>
+              </div>
+              <div class="widget" data-type="gift-feed" style="left:6%;top:55%;width:58%">
+                <div class="w-title">Gifts</div>
+                <div class="w-line"><span class="w-avatar">K</span><span>Kofi</span><span class="w-amount">Lion</span></div>
+                <div class="w-line" style="margin-top:4px"><span class="w-avatar">M</span><span>milo</span><span class="w-amount">Rose x5</span></div>
+                <span class="handle"></span>
+              </div>
+            </div>
+            </div>
+          </div>
+
+          <div class="card settings" id="widget-settings">
+            <h2 id="ws-name">Goal bar</h2>
+            <div class="item-sub" style="margin-top:2px">Selected widget</div>
+            <div class="grid-2" style="margin-top:12px">
+              <div class="field"><label>Width (px)</label><input class="input" id="ws-w" data-tip="Read-only size in the 1080 × 1920 canvas. Drag any corner on the canvas to scale the widget." readonly></div>
+              <div class="field"><label>Height (px)</label><input class="input" id="ws-h" data-tip="Height follows the scaled content. Drag any corner to change the size." readonly></div>
+            </div>
+            <span class="item-sub" style="display:block;margin-top:8px">Drag any corner on the canvas to scale. Text and padding scale with the widget width.</span>
+            <div class="field" style="margin-top:12px"><label>Position</label><input class="input" id="ws-pos" data-tip="Where the widget sits on the 9:16 canvas. Drag it on the phone to change this." readonly></div>
+            <hr class="rule">
+            <div class="fields">
+              <div class="field"><label>Goal</label><select class="select" data-tip="What the goal bar tracks: likes, follows, coins or viewers."><option>Likes</option><option>Follows</option><option>Coins</option><option>Viewers</option></select></div>
+              <div class="field"><label>Target</label><input class="input" value="50000" data-tip="Preview value. The live goal and step are set in Alerts → Like goal."></div>
+              <div class="field"><label>Style</label><select class="select" data-tip="Visual style for this widget: theme, minimal or bold."><option>Theme style</option><option>Minimal</option><option>Bold</option></select></div>
+            </div>
+            <hr class="rule">
+            <div class="field">
+              <label>Widget source</label>
+              <div class="inline-select">
+                <input class="input" id="ws-url" readonly data-tip="A browser-source URL for just this widget. Use it when you want to place widgets one by one in OBS.">
+                <button class="btn" id="ws-copy" type="button" data-tip="Copy this widget's standalone browser-source URL.">Copy</button>
+              </div>
+              <span class="item-sub">Use one browser source per widget, at the width × height above.</span>
+            </div>
+            <button class="btn full" style="margin-top:12px" id="ws-remove" data-tip="Remove this widget from the canvas. You can add it again from the widget list.">Remove widget</button>
+          </div>
+        </div>
+      </div>
+
+      <div data-panel="appearance" hidden>
+        <div class="grid-2" style="grid-template-columns:380px minmax(0,1fr);align-items:start">
+          <div class="card">
+            <h2>Theme</h2>
+            <div class="fields">
+              <div class="grid-2">
+                <div class="field"><label>Accent color</label><input type="color" class="input color" id="accent-color" value="#2dd4bf" data-tip="Accent color used by the widget progress bars, badges and highlights."></div>
+                <div class="field"><label>Font</label><select class="select" data-tip="Font used inside overlay widgets. Inter is bundled; the others must be installed on this PC."><option>Inter (default)</option><option>Montserrat</option><option>Bebas Neue</option></select></div>
+              </div>
+              <div class="field"><label>Animation style</label><select class="select" data-tip="How widgets animate when they appear or update. Snappy is fastest; smooth and playful use more motion."><option>Snappy</option><option>Smooth</option><option>Playful</option></select></div>
+              <div class="field"><label>Corner radius</label><input type="range" class="range" min="0" max="24" value="10" data-tip="Rounded corners for widget panels. 0 is square; 24 is very rounded."></div>
+              <div class="field"><label>Background opacity</label><input type="range" class="range" min="0" max="100" value="76" data-tip="Opacity of the dark widget panel behind text. Lower values let more of the video show through."></div>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Preview</h2>
+            <div class="theme-preview" id="theme-preview">
+              <div class="pv pv-alert"><span class="w-avatar">K</span><span>Kofi sent a Lion</span></div>
+              <div class="pv"><div class="w-title">Like goal</div><div class="track"><div class="fill" style="width:64%"></div></div><div class="w-sub">3,204 / 50,000</div></div>
+              <div class="pv"><div class="w-title">Chat</div><div class="chat-line"><b>ana</b><span>hello!</span></div><div class="chat-line"><b>zoe</b><span>this is so fun</span></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VOICES -->
+    <section class="screen" id="screen-voices">
+      <h1>Voices</h1>
+      <p class="lead">Read chat and gifts aloud with voices that run on this PC. No daily limit and no credits.</p>
+      <div class="split">
+        <div class="card" style="padding:10px">
+          <h2 style="padding:6px 8px 4px;margin:0 0 6px">Voices</h2>
+          <div class="voice-list">
+            <div class="voice selected"><button class="play" aria-label="Play"><svg class="icon"><use href="#i-play"/></svg></button><div><div class="item-title">Amy</div><div class="item-sub">English (US) · local · fast</div></div><div class="wave" data-wave></div></div>
+            <div class="voice"><button class="play" aria-label="Play"><svg class="icon"><use href="#i-play"/></svg></button><div><div class="item-title">Ryan</div><div class="item-sub">English (US) · local · deep</div></div><div class="wave" data-wave></div></div>
+            <div class="voice"><button class="play" aria-label="Play"><svg class="icon"><use href="#i-play"/></svg></button><div><div class="item-title">Cori</div><div class="item-sub">English (UK) · local</div></div><div class="wave" data-wave></div></div>
+            <div class="voice"><button class="play" aria-label="Play"><svg class="icon"><use href="#i-play"/></svg></button><div><div class="item-title">David</div><div class="item-sub">Windows voice</div></div><div class="wave" data-wave></div></div>
+            <div class="voice"><button class="play" aria-label="Play"><svg class="icon"><use href="#i-play"/></svg></button><div><div class="item-title">Sofia</div><div class="item-sub">Spanish · local</div></div><div class="wave" data-wave></div></div>
+            <div class="voice"><button class="play" aria-label="Play"><svg class="icon"><use href="#i-play"/></svg></button><div><div class="item-title">Your voice</div><div class="item-sub">Not recorded yet</div></div><div class="wave" data-wave></div></div>
+          </div>
+          <button class="btn btn-dashed" style="margin-top:10px" id="voice-add">+ Add a voice</button>
+        </div>
+
+        <div class="stack">
+          <div class="card voice-lab">
+            <div class="card-head">
+              <div>
+                <h2 style="margin:0">Hear the difference</h2>
+                <div class="item-sub" style="margin-top:2px">One line, three engines. Plays on this PC.</div>
+              </div>
+              <span class="pill" id="lab-status">Ready</span>
+            </div>
+            <input class="input" id="lab-text" value="Hey everyone, welcome in. I am really glad you are here tonight." aria-label="Sample text" autocomplete="off">
+            <div class="lab-row">
+              <button class="lab-chip" type="button" data-lab="Amy"><span class="lab-dot piper"></span><b>Amy</b><small>Piper · fast</small></button>
+              <button class="lab-chip" type="button" data-lab="Heart"><span class="lab-dot kokoro"></span><b>Heart</b><small>Kokoro · HQ</small></button>
+              <button class="lab-chip" type="button" data-lab="Your voice"><span class="lab-dot clone"></span><b>Your voice</b><small>Your recording</small></button>
+            </div>
+            <p class="muted" style="margin:10px 0 0;font-size:11.5px">Prototype samples play through the browser's local voices. The packaged app renders the same lines with the real Piper and Kokoro models.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 style="margin:0">Voice library</h2>
+                <div class="item-sub" style="margin-top:2px">62 voices · 12 languages · on this PC</div>
+              </div>
+              <button class="btn" id="voice-manage">Manage</button>
+            </div>
+            <div class="row" style="margin-top:10px">
+              <span class="tag">Piper · fast</span>
+              <span class="tag">Kokoro · HQ</span>
+              <span class="tag">Windows · fallback</span>
+            </div>
+            <p class="muted" style="margin:10px 0 0">No credits and no daily limit. Voices run locally; online voices are optional.</p>
+          </div>
+
+          <div class="card">
+            <h2>Default voice per event</h2>
+            <div class="grid-2">
+              <div class="field"><label>Chat</label><select class="select" id="voice-chat"></select></div>
+              <div class="field"><label>Gifts</label><select class="select" id="voice-gifts"></select></div>
+              <div class="field"><label>Follows</label><select class="select" id="voice-follows"></select></div>
+              <div class="field"><label>Subs</label><select class="select" id="voice-subs"></select></div>
+              <div class="field"><label>Shares</label><select class="select" id="voice-shares"></select></div>
+            </div>
+            <p class="muted" style="margin:10px 0 0">Each event can use a different voice, so gifts can sound bigger than chat.</p>
+          </div>
+
+          <div class="card">
+            <h2>What gets read</h2>
+            <div class="row" style="gap:22px">
+              <label class="check"><input type="checkbox" checked>Chat messages</label>
+              <label class="check"><input type="checkbox" checked>Gifts</label>
+              <label class="check"><input type="checkbox">Follows</label>
+              <label class="check"><input type="checkbox">Shares</label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Who gets read</h2>
+            <div class="grid-2">
+              <div class="field"><label>Read messages from</label><select class="select"><option>Everyone</option><option>Viewers who follow</option><option>Subscribers</option></select></div>
+              <div class="field"><label>Only read messages written in</label><select class="select"><option>English</option><option>Any language</option><option>Spanish</option></select></div>
+            </div>
+            <hr class="rule">
+            <div class="field">
+              <label>Never read these words</label>
+              <div class="chips" id="chips">
+                <span class="chip">word <button aria-label="Remove">&times;</button></span>
+                <span class="chip">another <button aria-label="Remove">&times;</button></span>
+              </div>
+              <input class="input" id="chip-input" placeholder="Type a word and press Enter" style="margin-top:8px">
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Queue</h2>
+            <div class="grid-2" style="max-width:560px">
+              <div class="field"><label>Longest wait in the queue</label><select class="select"><option>20 seconds</option><option>10 seconds</option><option>1 minute</option></select></div>
+              <div class="field"><label>When the queue is full</label><select class="select"><option>Skip older messages</option><option>Read everything</option></select></div>
+            </div>
+            <div class="row" style="margin-top:14px">
+              <button class="btn">Pause reading</button>
+              <button class="btn">Skip current</button>
+              <button class="btn btn-primary" id="test-voice">Test voice</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 style="margin:0">Your own voice</h2>
+                <div class="item-sub" style="margin-top:2px" id="your-voice-status">Not recorded yet. About 30 seconds of clear speech is needed.</div>
+              </div>
+              <button class="record" id="record" aria-label="Record"><svg class="icon"><use href="#i-mic"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEWERS -->
+    <section class="screen" id="screen-viewers">
+      <h1>Viewers</h1>
+      <p class="lead">Reward regular viewers with points, levels and a greeting when they come back.</p>
+
+      <div class="card welcome-card" id="welcome-card">
+        <div class="card-head">
+          <div>
+            <div class="eyebrow">Welcomes</div>
+            <h2 style="margin:2px 0 0">Greet people when they arrive</h2>
+            <p class="muted" style="margin:4px 0 0">Choose voice, chat or both for each audience. Voice reads the line aloud; chat posts it from your account.</p>
+          </div>
+          <div class="row" style="gap:10px">
+            <span class="pill" id="welcome-summary">3 voice · 3 chat</span>
+            <label class="toggle" title="Turn welcomes on or off"><input type="checkbox" id="welcome-master" aria-label="Turn welcomes on or off" checked><i></i></label>
+          </div>
+        </div>
+
+        <div class="welcome-grid">
+          <div class="welcome-left">
+            <div class="welcome-audience">
+              <span class="welcome-ico new">✦</span>
+              <div class="welcome-info"><b>New viewers</b><small>First time in your stream</small></div>
+              <div class="seg" data-audience="new" role="group" aria-label="New viewer welcome">
+                <button type="button" data-val="off" aria-pressed="false">Off</button>
+                <button type="button" data-val="tts" aria-pressed="false">Voice</button>
+                <button type="button" data-val="chat" aria-pressed="false">Chat</button>
+                <button type="button" data-val="both" class="on" aria-pressed="true">Both</button>
+              </div>
+            </div>
+
+            <div class="welcome-audience">
+              <span class="welcome-ico returning">↺</span>
+              <div class="welcome-info"><b>Returning viewers</b><small>Seen before, not yet tonight</small></div>
+              <div class="seg" data-audience="returning" role="group" aria-label="Returning viewer welcome">
+                <button type="button" data-val="off" aria-pressed="false">Off</button>
+                <button type="button" data-val="tts" aria-pressed="false">Voice</button>
+                <button type="button" data-val="chat" aria-pressed="false">Chat</button>
+                <button type="button" data-val="both" class="on" aria-pressed="true">Both</button>
+              </div>
+            </div>
+
+            <div class="welcome-audience">
+              <span class="welcome-ico follower">♥</span>
+              <div class="welcome-info"><b>New followers</b><small>Follows while you are live</small></div>
+              <div class="seg" data-audience="follower" role="group" aria-label="New follower welcome">
+                <button type="button" data-val="off" aria-pressed="false">Off</button>
+                <button type="button" data-val="tts" aria-pressed="false">Voice</button>
+                <button type="button" data-val="chat" class="on" aria-pressed="true">Chat</button>
+                <button type="button" data-val="both" aria-pressed="false">Both</button>
+              </div>
+            </div>
+
+            <div class="welcome-audience">
+              <span class="welcome-ico firstchat"><svg class="icon"><use href="#i-chat"/></svg></span>
+              <div class="welcome-info"><b>First chat</b><small>Lurker's first message, if not already greeted</small></div>
+              <div class="seg" data-audience="firstchat" role="group" aria-label="First chat welcome">
+                <button type="button" data-val="off" aria-pressed="false">Off</button>
+                <button type="button" data-val="tts" class="on" aria-pressed="true">Voice</button>
+                <button type="button" data-val="chat" aria-pressed="false">Chat</button>
+                <button type="button" data-val="both" aria-pressed="false">Both</button>
+              </div>
+            </div>
+
+            <div class="welcome-recent">
+              <div class="row between">
+                <span class="eyebrow" style="font-size:10px">Recent welcomes</span>
+                <span class="item-sub">This stream</span>
+              </div>
+              <div class="recent-row">
+                <span class="avatar sm">N</span>
+                <div><b>Noah</b><small>Returning viewer</small></div>
+                <span class="item-sub">2m</span>
+                <span class="recent-ok">✓</span>
+              </div>
+              <div class="recent-row">
+                <span class="avatar sm">M</span>
+                <div><b>Mia</b><small>New viewer</small></div>
+                <span class="item-sub">6m</span>
+                <span class="recent-ok">✓</span>
+              </div>
+              <div class="recent-row">
+                <span class="avatar sm">L</span>
+                <div><b>Leo</b><small>New follower</small></div>
+                <span class="item-sub">11m</span>
+                <span class="recent-ok">✓</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="welcome-right">
+            <div class="welcome-field">
+              <div class="row between">
+                <label for="welcome-tts">Spoken welcome</label>
+                <span class="tag">Voice</span>
+              </div>
+              <input class="input" id="welcome-tts" value="{greeting}, {name}! Good to have you here." maxlength="200" autocomplete="off">
+              <div class="row between">
+                <span class="tokens">
+                  <button class="token" type="button" data-token="{name}">{name}</button>
+                  <button class="token" type="button" data-token="{greeting}">{greeting}</button>
+                  <button class="token" type="button" data-token="{visits}">{visits}</button>
+                </span>
+                <span class="item-sub" id="welcome-tts-count">42/200</span>
+              </div>
+            </div>
+
+            <div class="welcome-field">
+              <div class="row between">
+                <label for="welcome-chat">Chat welcome</label>
+                <span class="tag">Chat</span>
+              </div>
+              <input class="input" id="welcome-chat" value="{greeting}, {name}! 👋" maxlength="150" autocomplete="off">
+              <div class="row between">
+                <span class="tokens">
+                  <button class="token" type="button" data-token="{name}">{name}</button>
+                  <button class="token" type="button" data-token="{greeting}">{greeting}</button>
+                  <button class="token" type="button" data-token="{visits}">{visits}</button>
+                </span>
+                <span class="item-sub" id="welcome-chat-count">24/150</span>
+              </div>
+            </div>
+
+            <div class="welcome-voice">
+              <div class="field" style="flex:1">
+                <label for="welcome-voice">Welcome voice</label>
+                <select class="select" id="welcome-voice"></select>
+              </div>
+              <button class="play" id="welcome-play" type="button" aria-label="Hear the welcome" title="Hear the welcome"><svg class="icon"><use href="#i-play"/></svg></button>
+            </div>
+
+            <div class="welcome-preview">
+              <div class="row between">
+                <span class="item-sub">Live preview <span class="pill preview-live" id="welcome-preview-live" hidden>Live event</span></span>
+                <select class="select" id="welcome-preview-who" style="padding:4px 8px">
+                  <option value="new">New viewer · sam</option>
+                  <option value="returning" selected>Returning · Kofi</option>
+                  <option value="follower">New follower · zoe</option>
+                  <option value="firstchat">First chat · ana</option>
+                </select>
+              </div>
+              <div class="preview-line" id="welcome-voice-preview">
+                <span class="preview-badge"><svg class="icon"><use href="#i-volume"/></svg></span>
+                <div><small>Voice</small><p></p></div>
+              </div>
+              <div class="preview-line" id="welcome-chat-preview">
+                <span class="avatar sm">M</span>
+                <div><small>milo.plays</small><p></p></div>
+              </div>
+            </div>
+
+            <div class="welcome-limits">
+              <div class="field">
+                <label for="welcome-gap">Space welcomes by</label>
+                <select class="select" id="welcome-gap"><option>5 seconds</option><option selected>8 seconds</option><option>15 seconds</option></select>
+              </div>
+              <div class="field">
+                <label for="welcome-cap">At most per minute</label>
+                <select class="select" id="welcome-cap"><option>6</option><option selected>10</option><option>20</option></select>
+              </div>
+              <div class="field">
+                <label for="welcome-raid">During a raid</label>
+                <select class="select" id="welcome-raid"><option selected>Chat only</option><option>Pause welcomes</option><option>Keep both</option></select>
+              </div>
+            </div>
+            <p class="welcome-note">Chat messages post from your account. TikTok rate-limits accounts that send too quickly, so the app spaces them out automatically and drops extras.</p>
+
+            <div class="row end">
+              <span class="item-sub" id="welcome-last-test"></span>
+              <button class="btn btn-primary" id="welcome-run" type="button">Test this welcome</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:20px">
+        <div class="card">
+          <h2>How points are earned</h2>
+          <table class="table">
+            <tr><th>Activity</th><th class="num">Points</th></tr>
+            <tr><td>Chat message</td><td class="num">+1</td></tr>
+            <tr><td>Like</td><td class="num">+1</td></tr>
+            <tr><td>Share</td><td class="num">+25</td></tr>
+            <tr><td>Follow</td><td class="num">+50</td></tr>
+            <tr><td>Each coin gifted</td><td class="num">+2</td></tr>
+            <tr><td>Each stream attended</td><td class="num">+100</td></tr>
+          </table>
+        </div>
+        <div class="card">
+          <h2>Levels</h2>
+          <table class="table">
+            <tr><th>Level</th><th class="num">Points needed</th><th>Perk</th></tr>
+            <tr><td>1</td><td class="num">0</td><td>Greeting by name</td></tr>
+            <tr><td>2</td><td class="num">250</td><td>Custom chat color in overlays</td></tr>
+            <tr><td>3</td><td class="num">1,000</td><td>Points count double for a day</td></tr>
+            <tr><td>4</td><td class="num">5,000</td><td>Name on the leaderboard badge</td></tr>
+          </table>
+        </div>
+      </div>
+
+      <div class="split" style="grid-template-columns:380px minmax(0,1fr)">
+        <div class="card" style="padding:10px">
+          <input class="input" placeholder="Search viewers" style="margin:6px 6px 8px;width:calc(100% - 12px)">
+          <div class="list-item selected">
+            <div class="list-item-head"><div class="row" style="gap:10px;flex-wrap:nowrap"><span class="rank top">1</span><span class="avatar sm">M</span><div><div class="item-title">milo</div><div class="item-sub">Level 4, 14 streams attended</div></div></div><span class="tag">VIP</span></div>
+          </div>
+          <div class="list-item"><div class="row" style="gap:10px;flex-wrap:nowrap"><span class="rank">2</span><span class="avatar sm">K</span><div><div class="item-title">Kofi</div><div class="item-sub">Level 4, 11 streams attended</div></div></div></div>
+          <div class="list-item"><div class="row" style="gap:10px;flex-wrap:nowrap"><span class="rank">3</span><span class="avatar sm">A</span><div><div class="item-title">ana</div><div class="item-sub">Level 2, 4 streams attended</div></div></div></div>
+          <div class="list-item"><div class="row" style="gap:10px;flex-wrap:nowrap"><span class="rank">4</span><span class="avatar sm">Z</span><div><div class="item-title">zoe</div><div class="item-sub">Level 2, 3 streams attended</div></div></div></div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="gap:14px;margin-bottom:16px">
+            <span class="avatar lg">M</span>
+            <div><h2 style="margin:0">milo</h2><div class="item-sub">Level 4, 14 streams attended</div></div>
+            <div class="spacer"></div>
+            <span class="pill">VIP</span>
+          </div>
+          <div class="grid-4 stats" style="margin-bottom:16px">
+            <div class="card stat"><div class="stat-label">Points</div><div class="stat-value">4,120</div></div>
+            <div class="card stat"><div class="stat-label">Coins gifted</div><div class="stat-value">2,150</div></div>
+            <div class="card stat"><div class="stat-label">Streams attended</div><div class="stat-value">14</div></div>
+            <div class="card stat"><div class="stat-label">Last seen</div><div class="stat-value">Today</div></div>
+          </div>
+          <table class="table">
+            <tr><th>Stream</th><th>Activity</th><th class="num">Points earned</th></tr>
+            <tr><td>Today</td><td>42 chat, 5 gifts, 1 share</td><td class="num">+318</td></tr>
+            <tr><td>Yesterday</td><td>31 chat, 2 gifts</td><td class="num">+176</td></tr>
+            <tr><td>Mon Dec 1</td><td>12 chat</td><td class="num">+112</td></tr>
+          </table>
+          <div class="row" style="margin-top:16px">
+            <button class="btn">Remove VIP</button>
+            <button class="btn">Reset points</button>
+            <button class="btn">Forget this viewer</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- REPORTS -->
+    <section class="screen" id="screen-reports">
+      <h1>Reports</h1>
+      <p class="lead">A summary is saved automatically after every stream.</p>
+      <div class="split">
+        <div class="card" style="padding:10px">
+          <h2 style="padding:6px 8px 4px;margin:0 0 6px">Past streams</h2>
+          <div class="list-item selected"><div class="item-title">Today, 20:58 to 23:41</div><div class="item-sub">2 h 43 min, 12,480 coins</div></div>
+          <div class="list-item"><div class="item-title">Yesterday, 21:05 to 23:12</div><div class="item-sub">2 h 7 min, 9,310 coins</div></div>
+          <div class="list-item"><div class="item-title">Mon Dec 1, 20:00 to 22:30</div><div class="item-sub">2 h 30 min, 6,955 coins</div></div>
+          <div class="list-item"><div class="item-title">Sun Nov 30, 19:45 to 21:50</div><div class="item-sub">2 h 5 min, 15,220 coins</div></div>
+        </div>
+
+        <div class="stack">
+          <div class="card session-hero">
+            <div>
+              <div class="eyebrow">Tonight's session</div>
+              <div class="stat-value xl">12,480 <span style="font-size:15px;color:var(--text-2);font-weight:500">coins</span></div>
+              <div class="item-sub" style="margin-top:6px">2 h 43 min, 486 peak viewers, 31,204 likes</div>
+            </div>
+            <div class="session-badges">
+              <span class="pill">4 clips saved</span>
+              <span class="pill off">92 new followers</span>
+            </div>
+          </div>
+
+          <div class="grid-4 stats" style="margin:0">
+            <div class="card stat"><div class="stat-label">Coins</div><div class="stat-value">12,480</div></div>
+            <div class="card stat"><div class="stat-label">Peak viewers</div><div class="stat-value">486</div></div>
+            <div class="card stat"><div class="stat-label">New followers</div><div class="stat-value">92</div></div>
+            <div class="card stat"><div class="stat-label">Likes</div><div class="stat-value">31,204</div></div>
+            <div class="card stat"><div class="stat-label">Returning viewers</div><div class="stat-value">187</div></div>
+            <div class="card stat"><div class="stat-label">New viewers</div><div class="stat-value">612</div></div>
+            <div class="card stat"><div class="stat-label">Alerts fired</div><div class="stat-value">1,431</div></div>
+            <div class="card stat"><div class="stat-label">Clips saved</div><div class="stat-value">4</div></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h2>Top gifters</h2>
+              <table class="table">
+                <tr><th>Viewer</th><th class="num">Coins</th></tr>
+                <tr><td>Kofi</td><td class="num">4,010</td></tr>
+                <tr><td>milo</td><td class="num">2,150</td></tr>
+                <tr><td>zoe</td><td class="num">1,870</td></tr>
+                <tr><td>ana</td><td class="num">1,240</td></tr>
+                <tr><td>sam</td><td class="num">980</td></tr>
+              </table>
+            </div>
+            <div class="card">
+              <h2>Coins over time</h2>
+              <div class="bars" id="coins-bars"></div>
+              <div class="axis"><span>21:00</span><span>22:00</span><span>23:00</span></div>
+            </div>
+          </div>
+
+          <div class="row end">
+            <button class="btn">Export as image</button>
+            <button class="btn">Export as CSV</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTEGRATIONS -->
+    <section class="screen" id="screen-integrations">
+      <h1>Integrations</h1>
+      <p class="lead">Connect OBS, your broadcasting app and other tools.</p>
+      <div class="cards">
+        <div class="card int">
+          <div class="card-head"><div class="int-title"><span class="int-icon obs">OBS</span><h2>OBS Studio</h2></div><span class="pill">Connected</span></div>
+          <p class="muted">Switch scenes, show or hide sources, and save clips from the replay buffer.</p>
+          <div class="fields">
+            <div class="field"><label>Scene for big gifts</label><select class="select"><option>Big gift alert</option><option>Gameplay</option><option>Starting soon</option><option>Be right back</option></select></div>
+            <label class="check"><input type="checkbox" checked>Save a clip when a gift is worth 1,000 coins or more</label>
+          </div>
+          <div class="row"><button class="btn">Test scene switch</button><button class="btn">Test clip</button></div>
+        </div>
+
+        <div class="card int">
+          <div class="card-head"><div class="int-title"><span class="int-icon feed">APP</span><h2>Your broadcasting app</h2></div><span class="pill">Listening</span></div>
+          <p class="muted">A live feed of every TikTok event, in a documented and versioned format.</p>
+          <div class="fields">
+            <div class="field"><label>Event feed address</label>
+              <div class="row"><input class="input" id="feed-url" readonly value="ws://127.0.0.1:21278/events?v=1"><button class="btn" data-copy="#feed-url">Copy</button></div>
+            </div>
+            <label class="check"><input type="checkbox" checked>Send a "save clip" signal when a big gift arrives</label>
+          </div>
+          <div class="row"><button class="btn">Open the format documentation</button></div>
+        </div>
+
+        <div class="card int">
+          <div class="card-head"><div class="int-title"><span class="int-icon goxlr">GO</span><h2>GoXLR and GoXLR Mini</h2></div><span class="pill off" id="goxlr-status">Preview</span></div>
+          <p class="muted">Point alerts and TTS at any fader, so the streamer's own fader controls the level.</p>
+          <div class="fields">
+            <div class="grid-2">
+              <div class="field"><label>Alerts fader</label><select class="select" id="goxlr-alerts"><option>Same as this PC</option><option>System</option><option>Game</option><option>Chat</option><option>Music</option></select></div>
+              <div class="field"><label>TTS fader</label><select class="select" id="goxlr-tts"><option>Same as alerts</option><option>System</option><option>Game</option><option>Chat</option><option>Music</option></select></div>
+            </div>
+            <label class="check"><input type="checkbox" id="goxlr-duck">Duck the fader while TTS speaks</label>
+            <div class="field" id="goxlr-duck-row" hidden>
+              <label style="display:flex;justify-content:space-between;gap:12px">Duck to <b id="goxlr-duck-value">40%</b></label>
+              <input class="range" type="range" id="goxlr-duck-level" min="0" max="90" value="40">
+              <div class="grid-2" style="margin-top:12px">
+                <div class="field">
+                  <label>Bring it back over</label>
+                  <select class="select" id="goxlr-release">
+                    <option value="0.2">0.2 seconds</option>
+                    <option value="0.3" selected>0.3 seconds</option>
+                    <option value="0.5">0.5 seconds</option>
+                    <option value="1">1 second</option>
+                  </select>
+                </div>
+                <div class="field" style="justify-content:flex-end">
+                  <label class="check"><input type="checkbox" id="goxlr-duck-alerts">Also for big gift alerts</label>
+                </div>
+              </div>
+            </div>
+            <p class="item-sub" style="margin:0">Fader control and ducking use GoXLR Utility. Routing alone needs only the GoXLR driver.</p>
+          </div>
+          <div class="row"><button class="btn" id="goxlr-detect">Detect device</button><button class="btn" id="goxlr-test">Test on the alert fader</button></div>
+        </div>
+
+        <div class="card int">
+          <div class="card-head"><div class="int-title"><span class="int-icon bot">SB</span><h2>Streamer.bot</h2></div><span class="pill off">Not connected</span></div>
+          <p class="muted">Start any Streamer.bot action from a TikTok event.</p>
+          <div class="row"><button class="btn btn-primary">Connect</button></div>
+        </div>
+
+        <div class="card int">
+          <div class="card-head"><div class="int-title"><span class="int-icon deck">SD</span><h2>Stream Deck</h2></div><span class="pill off">Not connected</span></div>
+          <p class="muted">Put test buttons and alerts on your Stream Deck keys.</p>
+          <div class="row"><button class="btn btn-primary">Connect</button></div>
+        </div>
+
+        <div class="card int">
+          <div class="card-head"><div class="int-title"><span class="int-icon api">API</span><h2>Local API and webhooks</h2></div><span class="pill">On</span></div>
+          <p class="muted">Send events to any other program on this PC, or out to the internet.</p>
+          <div class="fields">
+            <div class="field"><label>Webhook address</label>
+              <div class="row"><input class="input" placeholder="https://example.com/tiktok-events"><button class="btn btn-primary">Add</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="screen" id="screen-settings">
+      <h1>Settings</h1>
+      <p class="lead">Everything is stored on this PC, in plain files you can back up.</p>
+      <div class="grid-2" style="align-items:start">
+        <div class="stack">
+          <div class="card">
+            <h2>TikTok</h2>
+            <div class="fields">
+              <div class="field"><label>TikTok username</label><input class="input" value="milo.plays"></div>
+              <div class="field"><label>Connection method</label><select class="select"><option>Direct, without login (recommended)</option><option>Direct, signed in to TikTok</option></select></div>
+              <label class="check"><input type="checkbox" checked>Connect automatically when I go live</label>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Profiles</h2>
+            <div class="list-item selected"><div class="list-item-head"><div><div class="item-title">Gaming</div><div class="item-sub">In use</div></div></div></div>
+            <div class="list-item"><div class="item-title">Just chatting</div></div>
+            <div class="list-item"><div class="item-title">Special events</div></div>
+            <div class="row" style="margin-top:12px"><button class="btn">New profile</button><button class="btn">Switch profile</button></div>
+          </div>
+          <div class="card">
+            <h2>Backup and share</h2>
+            <p class="muted">Save the whole setup as one file, or load a setup file from another streamer.</p>
+            <div class="row"><button class="btn btn-primary">Save setup file</button><button class="btn">Load setup file</button></div>
+          </div>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <h2>Appearance</h2>
+            <div class="fields">
+              <div class="field"><label>Theme</label><select class="select"><option>Dark</option><option>Light</option><option>Match Windows</option></select></div>
+              <div class="field"><label>Accent color</label><input type="color" class="input color" value="#2dd4bf"></div>
+            </div>
+          </div>
+          <div class="card" id="updates-card">
+            <div class="card-head">
+              <div>
+                <h2>Updates</h2>
+                <div class="item-sub" id="update-version">Hype</div>
+              </div>
+              <span class="pill" id="update-phase">Ready</span>
+            </div>
+            <p class="muted" id="update-notes" style="margin:12px 0 0">Check for a new build.</p>
+            <div class="row" style="margin-top:12px">
+              <button class="btn" id="update-check" type="button">Check for updates</button>
+              <button class="btn btn-primary" id="update-install" type="button" hidden>Install update</button>
+            </div>
+            <div class="update-meter" id="update-meter" hidden><i id="update-meter-fill"></i></div>
+          </div>
+          <div class="card">
+            <h2>Data</h2>
+            <p class="muted">Your settings and viewer history are stored in a folder on this PC.</p>
+            <div class="row"><button class="btn">Open the folder</button><button class="btn">Delete all viewer data</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span class="row" style="gap:8px;flex-wrap:nowrap"><span class="dot"></span>Connected to TikTok</span>
+    <span><span id="event-count">1,204</span> events this stream</span>
+    <span class="spacer"></span>
+    <span>Stream started at 20:58</span>
+    <button class="btn" id="theme-toggle" style="padding:3px 10px">Light theme</button>
+  </footer>
+</div>
+
+<div class="rec-overlay" id="rec-overlay" hidden>
+  <div class="rec" role="dialog" aria-modal="true" aria-label="Record your voice">
+    <div class="rec-head">
+      <div>
+        <h2>Record your voice</h2>
+        <p class="muted" style="margin:2px 0 0">About 30 seconds of clear speech.</p>
+      </div>
+      <button class="icon-btn" id="rec-close" aria-label="Close" title="Close">×</button>
+    </div>
+    <div class="rec-body" id="rec-body"></div>
+  </div>
+</div>
+
+<div class="vlib-overlay" id="vlib-overlay" hidden>
+  <div class="vlib" role="dialog" aria-modal="true" aria-label="Voice library">
+    <div class="vlib-head">
+      <div>
+        <h2>Voice library</h2>
+        <p class="muted" style="margin:2px 0 0">Download a pack once. Voices run on this PC with no limits.</p>
+      </div>
+      <button class="icon-btn" id="vlib-close" aria-label="Close" title="Close">×</button>
+    </div>
+    <div class="vlib-list" id="vlib-list"></div>
+    <div class="vlib-foot">Piper is MIT. Kokoro is Apache 2.0. Windows voices come with Windows. Downloads stay on this PC.</div>
+  </div>
+</div>
+
+<div class="palette-overlay" id="palette-overlay" hidden>
+  <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+    <div class="palette-input">
+      <svg class="icon"><use href="#i-search"/></svg>
+      <input id="palette-input" placeholder="Search pages, actions and previews" autocomplete="off">
+      <kbd>Esc</kbd>
+    </div>
+    <div class="palette-list" id="palette-list"></div>
+    <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> run</span><span><kbd>Esc</kbd> close</span></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="sounds/library.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

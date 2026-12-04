@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hype overlay</title>
+<style>
+  @font-face {
+    font-family: "Inter";
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("fonts/inter-latin.woff2") format("woff2");
+  }
+  @font-face {
+    font-family: "Space Grotesk";
+    font-style: normal;
+    font-weight: 500 700;
+    font-display: swap;
+    src: url("fonts/space-grotesk-latin.woff2") format("woff2");
+  }
+
+  :root {
+    --text: #f8fafc;
+    --muted: #cbd5e1;
+    --teal: #5eead4;
+    --cyan: #22d3ee;
+    --violet: #a78bfa;
+    --amber: #fbbf24;
+    --pink: #fb7185;
+    --grad: linear-gradient(135deg, #5eead4, #22d3ee 45%, #818cf8);
+    --panel: rgba(9, 12, 19, 0.72);
+    --border: rgba(255, 255, 255, 0.18);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: transparent !important;
+  }
+  body {
+    color: var(--text);
+    font: 16px/1.4 "Inter", "Segoe UI", system-ui, sans-serif;
+  }
+
+  .stage {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    height: 100%;
+    aspect-ratio: 9 / 16;
+    transform: translateX(-50%);
+    container-type: inline-size;
+    overflow: hidden;
+  }
+
+  .widget {
+    position: absolute;
+    z-index: 2;
+    padding: 0.78em 0.94em;
+    border-radius: 0.94em;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    backdrop-filter: blur(14px) saturate(150%);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+    color: var(--text);
+    font-size: 38px;
+    transition: opacity 0.25s, transform 0.25s;
+  }
+  .widget.is-empty { opacity: 0.45; }
+
+  .w-title {
+    font-size: 0.72em;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    opacity: 0.72;
+    margin-bottom: 0.39em;
+  }
+  .w-sub { font-size: 0.81em; opacity: 0.72; margin-top: 0.39em; }
+  .w-line { display: flex; align-items: center; gap: 0.5em; }
+  .w-line + .w-line { margin-top: 0.33em; }
+  .w-avatar {
+    width: 1.5em;
+    height: 1.5em;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--grad);
+    color: #04120f;
+    font-size: 0.72em;
+    font-weight: 700;
+    flex: none;
+  }
+  .w-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .w-amount { margin-left: auto; color: var(--amber); font-weight: 600; white-space: nowrap; }
+  .track { height: 0.67em; border-radius: 999px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+  .fill {
+    height: 100%;
+    width: 0%;
+    background: var(--grad);
+    border-radius: 999px;
+    transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .chat-line { display: flex; gap: 0.44em; font-size: 0.89em; }
+  .chat-line b { color: #7dd3fc; font-weight: 600; white-space: nowrap; }
+  .chat-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-line + .chat-line { margin-top: 0.33em; }
+
+  #gift-feed .w-amount { max-width: 46%; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Alerts */
+  .alert-layer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 30%;
+    bottom: 0;
+    z-index: 10;
+    display: grid;
+    place-items: start center;
+    padding: 0;
+    pointer-events: none;
+  }
+  .alert-card {
+    width: 82cqw;
+    max-width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 3.2cqw;
+    padding: 3.4cqw 4cqw;
+    border-radius: 3.6cqw;
+    border: 1px solid rgba(94, 234, 212, 0.45);
+    background: rgba(8, 12, 20, 0.9);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65), 0 0 42px rgba(94, 234, 212, 0.18);
+    backdrop-filter: blur(18px) saturate(150%);
+    opacity: 0;
+    transform: translateY(-3cqw) scale(0.94);
+    transition: opacity 0.32s, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .alert-card.show {
+    opacity: 1;
+    transform: none;
+  }
+  .alert-card.spotlight {
+    border-color: rgba(251, 191, 36, 0.6);
+    background: linear-gradient(135deg, rgba(64, 36, 8, 0.92), rgba(12, 12, 22, 0.94));
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.7), 0 0 64px rgba(251, 191, 36, 0.28);
+  }
+  .alert-card.minimal {
+    width: 70cqw;
+    padding: 2.4cqw 3cqw;
+    border-color: rgba(255, 255, 255, 0.2);
+    background: rgba(8, 12, 20, 0.8);
+  }
+  .alert-badge {
+    width: 9.4cqw;
+    height: 9.4cqw;
+    flex: none;
+    border-radius: 2.6cqw;
+    display: grid;
+    place-items: center;
+    background: var(--grad);
+    color: #04120f;
+    font: 700 4.4cqw "Space Grotesk", sans-serif;
+    overflow: hidden;
+  }
+  .alert-badge svg { width: 5.6cqw; height: 5.6cqw; }
+  .alert-copy { min-width: 0; }
+  .alert-kicker {
+    font-size: 2.4cqw;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--teal);
+    margin-bottom: 0.8cqw;
+  }
+  .alert-card.spotlight .alert-kicker { color: var(--amber); }
+  .alert-title {
+    font: 600 4.6cqw/1.15 "Space Grotesk", sans-serif;
+    letter-spacing: -0.01em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .alert-sub {
+    margin-top: 0.8cqw;
+    font-size: 3cqw;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="widget" id="top-gifter" style="left:6%;top:11%;width:46%">
+    <div class="w-title">Top gifter</div>
+    <div class="w-line"><span class="w-avatar" data-avatar>?</span><span class="w-name" data-name>Waiting…</span><span class="w-amount" data-amount>0</span></div>
+  </div>
+
+  <div class="widget" id="top-liker" style="left:58%;top:11%;width:36%;display:none">
+    <div class="w-title">Top liker</div>
+    <div class="w-line"><span class="w-avatar" data-avatar>?</span><span class="w-name" data-name>Waiting…</span><span class="w-amount" data-amount>0</span></div>
+  </div>
+
+  <div class="widget" id="goal-bar" style="left:6%;top:22%;width:56%">
+    <div class="w-title">Like goal</div>
+    <div class="track"><div class="fill" id="goal-fill"></div></div>
+    <div class="w-sub" id="goal-text">0 / 50,000</div>
+  </div>
+
+  <div class="widget" id="chat-box" style="left:6%;top:38%;width:58%">
+    <div class="w-title">Chat</div>
+    <div id="chat-lines"><div class="chat-line"><b>Hype</b><span>Waiting for chat…</span></div></div>
+  </div>
+
+  <div class="widget" id="gift-feed" style="left:6%;top:55%;width:58%">
+    <div class="w-title">Gifts</div>
+    <div id="gift-lines"><div class="w-line"><span class="w-avatar">?</span><span class="w-name">Waiting…</span><span class="w-amount">0</span></div></div>
+  </div>
+
+  <div class="widget" id="viewer-count" style="left:67%;top:11%;width:27%;display:none">
+    <div class="w-title">Viewers</div>
+    <div class="w-line"><span id="viewer-value">0</span></div>
+  </div>
+
+  <div class="alert-layer">
+    <div class="alert-card" id="alert-card" role="status" aria-live="polite">
+      <div class="alert-badge" id="alert-badge">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      </div>
+      <div class="alert-copy">
+        <div class="alert-kicker" id="alert-kicker">New gift</div>
+        <div class="alert-title" id="alert-title">TestViewer sent a Rose</div>
+        <div class="alert-sub" id="alert-sub">Hype alert</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="sounds/library.js"></script>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const token = params.get("token") || "";
+  const stage = document.querySelector(".stage");
+  const goalFill = document.getElementById("goal-fill");
+  const goalText = document.getElementById("goal-text");
+  const chatLines = document.getElementById("chat-lines");
+  const giftLines = document.getElementById("gift-lines");
+  const viewerValue = document.getElementById("viewer-value");
+  const topGifter = {
+    root: document.getElementById("top-gifter"),
+    avatar: document.querySelector("#top-gifter [data-avatar]"),
+    name: document.querySelector("#top-gifter [data-name]"),
+    amount: document.querySelector("#top-gifter [data-amount]")
+  };
+  const topLiker = {
+    root: document.getElementById("top-liker"),
+    avatar: document.querySelector("#top-liker [data-avatar]"),
+    name: document.querySelector("#top-liker [data-name]"),
+    amount: document.querySelector("#top-liker [data-amount]")
+  };
+  const alertCard = document.getElementById("alert-card");
+  const alertBadge = document.getElementById("alert-badge");
+  const alertKicker = document.getElementById("alert-kicker");
+  const alertTitle = document.getElementById("alert-title");
+  const alertSub = document.getElementById("alert-sub");
+
+  const chats = [];
+  const gifts = [];
+  const gifters = new Map();
+  const likers = new Map();
+  let likeTotal = 0;
+  let likeGoal = 50000;
+  let alertTimer = null;
+  let socket = null;
+  let retryTimer = null;
+
+  const SOUNDS = new Map((window.SOUND_LIBRARY || []).map(sound => [sound.name, sound.file]));
+  const ICONS = {
+    gift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>',
+    follow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    like: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.6-.7L3 21l1.8-5.4A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></svg>',
+    share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>'
+  };
+
+  function initial(name) {
+    const value = (name || "?").trim();
+    return value ? value.slice(0, 1).toUpperCase() : "?";
+  }
+
+  function userName(event) {
+    const user = event && event.user ? event.user : {};
+    return user.nickname || user.uniqueId || "Viewer";
+  }
+
+  function formatNumber(value) {
+    return Number(value || 0).toLocaleString("en-US");
+  }
+
+  function renderChat() {
+    if (!chats.length) {
+      chatLines.innerHTML = '<div class="chat-line"><b>Hype</b><span>Waiting for chat…</span></div>';
+      return;
+    }
+    chatLines.innerHTML = chats.slice(-4).map(item =>
+      '<div class="chat-line"><b></b><span></span></div>'
+    ).join("");
+    const lines = [...chatLines.querySelectorAll(".chat-line")];
+    chats.slice(-4).forEach((item, index) => {
+      lines[index].querySelector("b").textContent = item.name;
+      lines[index].querySelector("span").textContent = item.text;
+    });
+  }
+
+  function renderGifts() {
+    if (!gifts.length) {
+      giftLines.innerHTML = '<div class="w-line"><span class="w-avatar">?</span><span class="w-name">Waiting…</span><span class="w-amount">0</span></div>';
+      return;
+    }
+    giftLines.innerHTML = gifts.slice(-3).map(item =>
+      '<div class="w-line"><span class="w-avatar"></span><span class="w-name"></span><span class="w-amount"></span></div>'
+    ).join("");
+    const rows = [...giftLines.querySelectorAll(".w-line")];
+    gifts.slice(-3).forEach((item, index) => {
+      rows[index].querySelector(".w-avatar").textContent = initial(item.name);
+      rows[index].querySelector(".w-name").textContent = item.name;
+      rows[index].querySelector(".w-amount").textContent = item.label;
+    });
+  }
+
+  function renderGoal() {
+    const step = Math.max(1, likeGoal);
+    const target = (Math.floor(Math.max(0, likeTotal) / step) + 1) * step;
+    const percent = Math.max(0, Math.min(100, (likeTotal / target) * 100));
+    goalFill.style.width = percent + "%";
+    goalText.textContent = formatNumber(likeTotal) + " / " + formatNumber(target);
+  }
+
+  function renderTopGifter() {
+    let best = null;
+    gifters.forEach((value, key) => {
+      if (!best || value.coins > best.coins) best = { name: key, coins: value.coins };
+    });
+    if (!best) {
+      topGifter.root.classList.add("is-empty");
+      topGifter.avatar.textContent = "?";
+      topGifter.name.textContent = "Waiting…";
+      topGifter.amount.textContent = "0";
+      return;
+    }
+    topGifter.root.classList.remove("is-empty");
+    topGifter.avatar.textContent = initial(best.name);
+    topGifter.name.textContent = best.name;
+    topGifter.amount.textContent = formatNumber(best.coins);
+  }
+
+  function renderTopLiker() {
+    let best = null;
+    likers.forEach((value, key) => {
+      if (!best || value > best.count) best = { name: key, count: value };
+    });
+    if (!best) {
+      topLiker.root.classList.add("is-empty");
+      topLiker.avatar.textContent = "?";
+      topLiker.name.textContent = "Waiting…";
+      topLiker.amount.textContent = "0";
+      return;
+    }
+    topLiker.root.classList.remove("is-empty");
+    topLiker.avatar.textContent = initial(best.name);
+    topLiker.name.textContent = best.name;
+    topLiker.amount.textContent = formatNumber(best.count);
+  }
+
+  function ingest(event) {
+    if (!event || !event.type) return;
+    if (event.type === "chat") {
+      chats.push({ name: userName(event), text: event.comment || "" });
+      if (chats.length > 12) chats.shift();
+      renderChat();
+    } else if (event.type === "gift") {
+      const repeat = Number(event.repeatCount || 1);
+      const label = (event.giftName || "Gift") + (repeat > 1 ? " x" + repeat : "");
+      const name = userName(event);
+      gifts.push({ name, label });
+      if (gifts.length > 10) gifts.shift();
+      const coins = Number(event.totalDiamonds || 0);
+      const current = gifters.get(name) || { coins: 0 };
+      current.coins += coins;
+      gifters.set(name, current);
+      renderGifts();
+      renderTopGifter();
+    } else if (event.type === "like") {
+      const total = Number(event.totalLikeCount || 0);
+      if (total > 0) likeTotal = total;
+      const name = userName(event);
+      likers.set(name, (likers.get(name) || 0) + Number(event.likeCount || 1));
+      renderGoal();
+      renderTopLiker();
+    }
+  }
+
+  function alertCopy(event) {
+    const name = userName(event);
+    switch (event && event.type) {
+      case "follow":
+        return { kicker: "New follower", title: name + " just followed", sub: "Thanks for the support", icon: ICONS.follow };
+      case "chat":
+        return { kicker: "Chat", title: name, sub: event.comment || "", icon: ICONS.chat };
+      case "like":
+        return { kicker: "Like milestone", title: name + " is feeling the love", sub: formatNumber(event.totalLikeCount || 0) + " likes", icon: ICONS.like };
+      case "share":
+        return { kicker: "Shared", title: name + " shared the LIVE", sub: "New viewers incoming", icon: ICONS.share };
+      default:
+        return {
+          kicker: "New gift",
+          title: name + " sent " + (event.giftName || "a gift"),
+          sub: Number(event.totalDiamonds || 0) > 0 ? formatNumber(event.totalDiamonds) + " coins" : "Thank you!",
+          icon: ICONS.gift
+        };
+    }
+  }
+
+  function showAlert(config, event) {
+    const copy = alertCopy(event || {});
+    alertCard.className = "alert-card";
+    if (config && config.layout === "Spotlight") alertCard.classList.add("spotlight");
+    if (config && config.layout === "Minimal toast") alertCard.classList.add("minimal");
+    alertBadge.innerHTML = copy.icon;
+    alertKicker.textContent = copy.kicker;
+    alertTitle.textContent = copy.title;
+    alertSub.textContent = copy.sub;
+    void alertCard.offsetWidth;
+    alertCard.classList.add("show");
+    clearTimeout(alertTimer);
+    const duration = Math.max(1, Number(config && config.duration) || 4);
+    alertTimer = setTimeout(() => alertCard.classList.remove("show"), duration * 1000);
+  }
+
+  function withTemplate(template, event) {
+    const name = userName(event);
+    return String(template || "")
+      .replace(/\{user\}/g, name)
+      .replace(/\{gift\}/g, (event && event.giftName) || "a gift")
+      .replace(/\{count\}/g, String((event && (event.repeatCount || event.totalLikeCount)) || 1));
+  }
+
+  let activeAudio = null;
+
+  function playSound(config, run) {
+    const name = config && config.name;
+    const file = (config && config.file) || SOUNDS.get(name);
+    if (!file) return Promise.resolve();
+    return new Promise(resolve => {
+      try {
+        if (activeAudio) {
+          activeAudio.pause();
+          activeAudio = null;
+        }
+        const audio = new Audio("sounds/" + file);
+        audio.volume = Math.max(0, Math.min(1, Number(config.volume ?? 80) / 100));
+        activeAudio = audio;
+        const trim = Number(config.trim ?? 3);
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          if (activeAudio === audio) activeAudio = null;
+          resolve();
+        };
+        audio.addEventListener("ended", finish, { once: true });
+        audio.addEventListener("error", finish, { once: true });
+        if (trim > 0) setTimeout(() => {
+          try { audio.pause(); } catch (error) {}
+          finish();
+        }, trim * 1000);
+        if (run && run.cancelled) { finish(); return; }
+        const started = audio.play();
+        if (started && typeof started.catch === "function") started.catch(finish);
+      } catch (error) {
+        resolve();
+      }
+    });
+  }
+
+  function speak(config, event, run) {
+    return new Promise(resolve => {
+      if (!("speechSynthesis" in window)) { resolve(); return; }
+      const text = withTemplate(config && config.template, event || {});
+      if (!text.trim()) { resolve(); return; }
+      const utterance = new SpeechSynthesisUtterance(text);
+      const wanted = config && config.voice ? String(config.voice) : "";
+      if (wanted && !wanted.startsWith("Use event default")) {
+        const match = window.speechSynthesis.getVoices().find(voice => voice.name.toLowerCase().includes(wanted.toLowerCase()));
+        if (match) utterance.voice = match;
+      }
+      utterance.rate = 0.98;
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(); } };
+      utterance.addEventListener("end", finish, { once: true });
+      utterance.addEventListener("error", finish, { once: true });
+      setTimeout(finish, Math.min(15000, Math.max(1800, text.length * 85)));
+      if (run && run.cancelled) { finish(); return; }
+      try { window.speechSynthesis.speak(utterance); } catch (error) { finish(); }
+    });
+  }
+
+  function wait(ms, run) {
+    return new Promise(resolve => {
+      const started = Date.now();
+      const tick = () => {
+        if ((run && run.cancelled) || Date.now() - started >= ms) resolve();
+        else setTimeout(tick, Math.min(250, ms - (Date.now() - started)));
+      };
+      tick();
+    });
+  }
+
+  async function executeRun(run) {
+    for (const action of run.actions || []) {
+      if (run.cancelled) break;
+      if (action.type === "alert") showAlert(action.config, run.context);
+      else if (action.type === "sound") await playSound(action.config, run);
+      else if (action.type === "tts") await speak(action.config, run.context, run);
+      else if (action.type === "wait") await wait((Number(action.config && action.config.seconds) || 0) * 1000, run);
+    }
+  }
+
+  const queue = [];
+  let current = null;
+
+  function interrupt() {
+    if (current) current.cancelled = true;
+    queue.length = 0;
+    if (activeAudio) {
+      try { activeAudio.pause(); } catch (error) {}
+      activeAudio = null;
+    }
+    if ("speechSynthesis" in window) {
+      try { window.speechSynthesis.cancel(); } catch (error) {}
+    }
+    alertCard.classList.remove("show");
+    current = null;
+  }
+
+  async function pump() {
+    if (current) return;
+    const run = queue.shift();
+    if (!run) return;
+    current = run;
+    try {
+      await executeRun(run);
+    } finally {
+      if (current === run) current = null;
+      pump();
+    }
+  }
+
+  function enqueue(run) {
+    if (!run) return;
+    if (run.queue === "Skip if another alert is playing" && (current || queue.length)) return;
+    if (run.queue === "Interrupt what is playing") interrupt();
+    run.priority = Number(run.priority) || 0;
+    queue.push(run);
+    queue.sort((a, b) => b.priority - a.priority);
+    pump();
+  }
+
+  async function loadGoal() {
+    try {
+      const response = await fetch("/api/rules", { cache: "no-store" });
+      if (!response.ok) return;
+      const data = await response.json();
+      const likeRule = (data.rules || []).find(rule => rule.event === "like" && rule.enabled !== false);
+      const goal = Number(likeRule && likeRule.trigger && likeRule.trigger.goal);
+      if (goal > 0) {
+        likeGoal = goal;
+        renderGoal();
+      }
+    } catch (error) {
+      // Keep the default goal.
+    }
+  }
+
+  function handleMessage(message) {
+    if (!message || !message.type) return;
+    if (message.type === "status") {
+      const viewers = Number(message.viewers || 0);
+      viewerValue.textContent = formatNumber(viewers);
+      return;
+    }
+    if (message.type === "event") {
+      ingest(message.event);
+      return;
+    }
+    if (message.type === "rule-run") {
+      enqueue(message.run);
+      return;
+    }
+    if (message.type === "layout") {
+      const widgets = Array.isArray(message.layout) ? message.layout : message.layout && message.layout.widgets;
+      applyLayout(widgets);
+    }
+  }
+
+  function connect() {
+    clearTimeout(retryTimer);
+    const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    try {
+      socket = new WebSocket(protocol + "//" + location.host + "/ws?token=" + encodeURIComponent(token));
+    } catch (error) {
+      retryTimer = setTimeout(connect, 3000);
+      return;
+    }
+    socket.addEventListener("open", () => {
+      try { socket.send(JSON.stringify({ type: "console", enabled: true })); } catch (error) {}
+    });
+    socket.addEventListener("message", event => {
+      let message = null;
+      try { message = JSON.parse(event.data); } catch (error) { return; }
+      handleMessage(message);
+    });
+    socket.addEventListener("close", () => {
+      retryTimer = setTimeout(connect, 3000);
+    });
+    socket.addEventListener("error", () => {
+      try { socket.close(); } catch (error) {}
+    });
+  }
+
+  function scaleWidgets() {
+    document.querySelectorAll(".stage > .widget").forEach(element => {
+      if (element.style.display === "none") return;
+      const width = element.getBoundingClientRect().width;
+      if (width > 0) element.style.fontSize = Math.max(14, width * 0.064) + "px";
+    });
+  }
+
+  function applyLayout(layout) {
+    if (!Array.isArray(layout)) return;
+    const byType = new Map(layout.map(item => [item.type, item]));
+    document.querySelectorAll(".stage > .widget").forEach(element => {
+      const item = byType.get(element.id);
+      if (!item) {
+        element.style.display = "none";
+        return;
+      }
+      element.style.display = "";
+      element.style.left = item.left + "%";
+      element.style.top = item.top + "%";
+      element.style.width = item.width + "%";
+    });
+
+    const alertArea = byType.get("alert-area");
+    if (alertArea) {
+      const layer = document.querySelector(".alert-layer");
+      layer.style.position = "absolute";
+      layer.style.inset = "auto";
+      layer.style.left = alertArea.left + "%";
+      layer.style.top = alertArea.top + "%";
+      layer.style.width = alertArea.width + "%";
+      layer.style.height = "auto";
+      layer.style.paddingTop = "0";
+      layer.style.display = "block";
+    }
+    scaleWidgets();
+  }
+
+  async function loadLayout() {
+    let layout = null;
+    try {
+      const response = await fetch("/api/layout", { cache: "no-store" });
+      if (response.ok) {
+        const data = await response.json();
+        if (Array.isArray(data && data.widgets)) layout = data.widgets;
+      }
+    } catch (error) {
+      layout = null;
+    }
+    if (!Array.isArray(layout)) {
+      try {
+        const saved = JSON.parse(localStorage.getItem("hype-overlay-layout") || "null");
+        if (Array.isArray(saved)) layout = saved;
+      } catch (error) {
+        layout = null;
+      }
+    }
+    applyLayout(layout);
+  }
+
+  renderGoal();
+  renderTopGifter();
+  renderTopLiker();
+  applyLayout();
+  scaleWidgets();
+  loadLayout();
+  loadGoal();
+  connect();
+  window.addEventListener("resize", scaleWidgets);
+})();
+</script>
+</body>
+</html>

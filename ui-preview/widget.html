@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hype widget</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: transparent !important;
+  }
+  body { color: #fff; }
+  .standalone-wrap {
+    width: 100%;
+    height: 100%;
+    container-type: inline-size;
+  }
+  .standalone-widget {
+    position: relative !important;
+    left: auto !important;
+    top: auto !important;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 6cqw 7cqw;
+    border-radius: 7cqw;
+    font-size: 7.5cqw;
+    cursor: default;
+    overflow: hidden;
+  }
+  .standalone-widget .handle,
+  .standalone-widget .widget-remove { display: none !important; }
+  .standalone-widget .w-title { font-size: 5.5cqw; margin-bottom: 2.8cqw; }
+  .standalone-widget .w-sub { font-size: 6cqw; margin-top: 2.8cqw; }
+  .standalone-widget .w-line { gap: 3.6cqw; }
+  .standalone-widget .w-avatar {
+    width: 11cqw;
+    height: 11cqw;
+    font-size: 5.2cqw;
+  }
+  .standalone-widget .track { height: 5cqw; }
+  .standalone-widget .chat-line { font-size: 6.5cqw; gap: 3.2cqw; }
+  .standalone-widget .chat-line + .chat-line { margin-top: 2.4cqw; }
+  .standalone-widget.is-empty { opacity: 0.55; }
+
+  .standalone-widget.alert-only {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    padding: 0;
+    display: grid;
+    place-items: center;
+  }
+  .standalone-widget.alert-only .w-title { display: none; }
+  .alert-live {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 4cqw;
+    padding: 4.4cqw 5cqw;
+    border-radius: 4.6cqw;
+    border: 1px solid rgba(94, 234, 212, 0.45);
+    background: rgba(8, 12, 20, 0.92);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6), 0 0 30px rgba(94, 234, 212, 0.18);
+    opacity: 0;
+    transform: translateY(-3cqw) scale(0.95);
+    transition: opacity 0.3s, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .alert-live.show { opacity: 1; transform: none; }
+  .alert-live.spotlight { border-color: rgba(251, 191, 36, 0.6); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65), 0 0 44px rgba(251, 191, 36, 0.25); }
+  .alert-live .badge {
+    width: 12cqw;
+    height: 12cqw;
+    flex: none;
+    border-radius: 3.2cqw;
+    display: grid;
+    place-items: center;
+    background: var(--accent-grad);
+    color: #04120f;
+    font: 700 5.4cqw "Space Grotesk", sans-serif;
+  }
+  .alert-live .badge svg { width: 7cqw; height: 7cqw; }
+  .alert-live .copy { min-width: 0; }
+  .alert-live .kicker {
+    font-size: 3cqw;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #5eead4;
+    margin-bottom: 1cqw;
+  }
+  .alert-live .headline {
+    font: 600 5.8cqw/1.15 "Space Grotesk", sans-serif;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .alert-live .detail {
+    font-size: 4cqw;
+    color: #cbd5e1;
+    margin-top: 0.8cqw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+</style>
+</head>
+<body>
+<div class="standalone-wrap"><div id="widget" class="widget standalone-widget"></div></div>
+<script src="sounds/library.js"></script>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const type = params.get("type") || "goal-bar";
+  const widget = document.getElementById("widget");
+  widget.dataset.type = type;
+
+  const state = {
+    chats: [],
+    gifts: [],
+    gifters: new Map(),
+    likers: new Map(),
+    likes: 0,
+    goal: 50000,
+    viewers: 0
+  };
+
+  const ICONS = {
+    gift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>',
+    follow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    like: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+    share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.6-.7L3 21l1.8-5.4A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></svg>'
+  };
+  const SOUNDS = new Map((window.SOUND_LIBRARY || []).map(sound => [sound.name, sound.file]));
+
+  const titles = {
+    "goal-bar": "Like goal",
+    "chat-box": "Chat",
+    "gift-feed": "Gifts",
+    "top-gifter": "Top gifter",
+    "top-liker": "Top liker",
+    "viewer-count": "Viewers",
+    "alert-area": "",
+    "effects": "Effects"
+  };
+
+  function initial(name) {
+    const value = (name || "?").trim();
+    return value ? value.slice(0, 1).toUpperCase() : "?";
+  }
+
+  function userName(event) {
+    const user = event && event.user ? event.user : {};
+    return user.nickname || user.uniqueId || "Viewer";
+  }
+
+  function formatNumber(value) {
+    return Number(value || 0).toLocaleString("en-US");
+  }
+
+  function base(title) {
+    widget.innerHTML = (title ? '<div class="w-title">' + title + '</div>' : "") + '<div class="w-body"></div>';
+    widget.classList.toggle("alert-only", type === "alert-area");
+    return widget.querySelector(".w-body");
+  }
+
+  let body = null;
+
+  function render() {
+    if (type === "goal-bar") {
+      body.innerHTML = '<div class="track"><div class="fill"></div></div><div class="w-sub"></div>';
+      const fill = body.querySelector(".fill");
+      const label = body.querySelector(".w-sub");
+      const step = Math.max(1, state.goal);
+      const target = (Math.floor(Math.max(0, state.likes) / step) + 1) * step;
+      fill.style.width = Math.max(0, Math.min(100, (state.likes / target) * 100)) + "%";
+      label.textContent = formatNumber(state.likes) + " / " + formatNumber(target);
+      widget.classList.toggle("is-empty", state.likes === 0);
+    } else if (type === "chat-box") {
+      if (!state.chats.length) {
+        body.innerHTML = '<div class="chat-line"><b>Hype</b><span>Waiting for chat…</span></div>';
+        widget.classList.add("is-empty");
+        return;
+      }
+      widget.classList.remove("is-empty");
+      body.innerHTML = state.chats.slice(-4).map(item =>
+        '<div class="chat-line"><b></b><span></span></div>'
+      ).join("");
+      const rows = [...body.querySelectorAll(".chat-line")];
+      state.chats.slice(-4).forEach((item, index) => {
+        rows[index].querySelector("b").textContent = item.name;
+        rows[index].querySelector("span").textContent = item.text;
+      });
+    } else if (type === "gift-feed") {
+      if (!state.gifts.length) {
+        body.innerHTML = '<div class="w-line"><span class="w-avatar">?</span><span>Waiting…</span><span class="w-amount">0</span></div>';
+        widget.classList.add("is-empty");
+        return;
+      }
+      widget.classList.remove("is-empty");
+      body.innerHTML = state.gifts.slice(-3).map(() =>
+        '<div class="w-line"><span class="w-avatar"></span><span></span><span class="w-amount"></span></div>'
+      ).join("");
+      const rows = [...body.querySelectorAll(".w-line")];
+      state.gifts.slice(-3).forEach((item, index) => {
+        rows[index].querySelector(".w-avatar").textContent = initial(item.name);
+        rows[index].children[1].textContent = item.name;
+        rows[index].querySelector(".w-amount").textContent = item.label;
+      });
+    } else if (type === "top-gifter" || type === "top-liker") {
+      const source = type === "top-gifter" ? state.gifters : state.likers;
+      let best = null;
+      source.forEach((value, key) => {
+        if (!best || value > best.value) best = { name: key, value };
+      });
+      const amount = best ? formatNumber(best.value) : "0";
+      const name = best ? best.name : "Waiting…";
+      body.innerHTML = '<div class="w-line"><span class="w-avatar"></span><span></span><span class="w-amount"></span></div>';
+      body.querySelector(".w-avatar").textContent = best ? initial(name) : "?";
+      body.querySelector("span:nth-child(2)").textContent = name;
+      body.querySelector(".w-amount").textContent = amount;
+      widget.classList.toggle("is-empty", !best);
+    } else if (type === "viewer-count") {
+      body.innerHTML = '<div class="w-line"><span>' + formatNumber(state.viewers) + '</span></div>';
+      widget.classList.toggle("is-empty", state.viewers === 0);
+    } else if (type === "effects") {
+      body.innerHTML = '<div class="w-sub">' + (state.gifts.length ? "Gift burst ready" : "Waiting for a gift") + '</div>';
+    }
+  }
+
+  function ingest(event) {
+    if (!event || !event.type) return;
+    if (event.type === "chat") {
+      state.chats.push({ name: userName(event), text: event.comment || "" });
+      if (state.chats.length > 12) state.chats.shift();
+    } else if (event.type === "gift") {
+      const repeat = Number(event.repeatCount || 1);
+      const name = userName(event);
+      state.gifts.push({
+        name,
+        label: (event.giftName || "Gift") + (repeat > 1 ? " x" + repeat : "")
+      });
+      if (state.gifts.length > 10) state.gifts.shift();
+      state.gifters.set(name, (state.gifters.get(name) || 0) + Number(event.totalDiamonds || 0));
+    } else if (event.type === "like") {
+      const total = Number(event.totalLikeCount || 0);
+      if (total > 0) state.likes = total;
+      const name = userName(event);
+      state.likers.set(name, (state.likers.get(name) || 0) + Number(event.likeCount || 1));
+    }
+    if (["goal-bar", "chat-box", "gift-feed", "top-gifter", "top-liker", "effects"].includes(type)) render();
+  }
+
+  function alertCopy(event) {
+    const name = userName(event);
+    switch (event && event.type) {
+      case "follow":
+        return { kicker: "New follower", headline: name + " just followed", detail: "Thanks for the support", icon: ICONS.follow };
+      case "chat":
+        return { kicker: "Chat", headline: name, detail: event.comment || "", icon: ICONS.chat };
+      case "like":
+        return { kicker: "Like milestone", headline: name + " is feeling the love", detail: formatNumber(event.totalLikeCount || 0) + " likes", icon: ICONS.like };
+      case "share":
+        return { kicker: "Shared", headline: name + " shared the LIVE", detail: "New viewers incoming", icon: ICONS.share };
+      default:
+        return {
+          kicker: "New gift",
+          headline: name + " sent " + (event.giftName || "a gift"),
+          detail: Number(event.totalDiamonds || 0) > 0 ? formatNumber(event.totalDiamonds) + " coins" : "Thank you!",
+          icon: ICONS.gift
+        };
+    }
+  }
+
+  let alertTimer = null;
+
+  function showAlert(config, event) {
+    const copy = alertCopy(event || {});
+    const card = document.createElement("div");
+    card.className = "alert-live" + (config && config.layout === "Spotlight" ? " spotlight" : "");
+    card.innerHTML = '<div class="badge">' + copy.icon + '</div><div class="copy"><div class="kicker"></div><div class="headline"></div><div class="detail"></div></div>';
+    card.querySelector(".kicker").textContent = copy.kicker;
+    card.querySelector(".headline").textContent = copy.headline;
+    card.querySelector(".detail").textContent = copy.detail;
+    body.replaceChildren(card);
+    void card.offsetWidth;
+    card.classList.add("show");
+    clearTimeout(alertTimer);
+    const duration = Math.max(1, Number(config && config.duration) || 4);
+    alertTimer = setTimeout(() => card.classList.remove("show"), duration * 1000);
+  }
+
+  function withTemplate(template, event) {
+    return String(template || "")
+      .replace(/\{user\}/g, userName(event))
+      .replace(/\{gift\}/g, (event && event.giftName) || "a gift")
+      .replace(/\{count\}/g, String((event && (event.repeatCount || event.totalLikeCount)) || 1));
+  }
+
+  let activeAudio = null;
+
+  function playSound(config) {
+    const file = (config && config.file) || SOUNDS.get(config && config.name);
+    if (!file) return Promise.resolve();
+    return new Promise(resolve => {
+      try {
+        if (activeAudio) activeAudio.pause();
+        const audio = new Audio("sounds/" + file);
+        audio.volume = Math.max(0, Math.min(1, Number(config.volume ?? 80) / 100));
+        activeAudio = audio;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          if (activeAudio === audio) activeAudio = null;
+          resolve();
+        };
+        audio.addEventListener("ended", finish, { once: true });
+        audio.addEventListener("error", finish, { once: true });
+        if (Number(config.trim ?? 3) > 0) setTimeout(() => { try { audio.pause(); } catch (error) {} finish(); }, Number(config.trim ?? 3) * 1000);
+        const started = audio.play();
+        if (started && typeof started.catch === "function") started.catch(finish);
+      } catch (error) {
+        resolve();
+      }
+    });
+  }
+
+  function speak(config, event) {
+    return new Promise(resolve => {
+      if (!("speechSynthesis" in window)) { resolve(); return; }
+      const text = withTemplate(config && config.template, event || {});
+      if (!text.trim()) { resolve(); return; }
+      const utterance = new SpeechSynthesisUtterance(text);
+      const wanted = config && config.voice ? String(config.voice) : "";
+      if (wanted && !wanted.startsWith("Use event default")) {
+        const match = window.speechSynthesis.getVoices().find(voice => voice.name.toLowerCase().includes(wanted.toLowerCase()));
+        if (match) utterance.voice = match;
+      }
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(); } };
+      utterance.addEventListener("end", finish, { once: true });
+      utterance.addEventListener("error", finish, { once: true });
+      setTimeout(finish, Math.min(15000, Math.max(1800, text.length * 85)));
+      try { window.speechSynthesis.speak(utterance); } catch (error) { finish(); }
+    });
+  }
+
+  function wait(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  const queue = [];
+  let current = null;
+
+  function interrupt() {
+    if (current) current.cancelled = true;
+    queue.length = 0;
+    if (activeAudio) { try { activeAudio.pause(); } catch (error) {} activeAudio = null; }
+    if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (error) {} }
+    current = null;
+  }
+
+  async function execute(run) {
+    for (const action of run.actions || []) {
+      if (run.cancelled) break;
+      if (action.type === "alert") showAlert(action.config, run.context);
+      else if (action.type === "sound") await playSound(action.config);
+      else if (action.type === "tts") await speak(action.config, run.context);
+      else if (action.type === "wait") await wait((Number(action.config && action.config.seconds) || 0) * 1000);
+    }
+  }
+
+  async function pump() {
+    if (current) return;
+    const run = queue.shift();
+    if (!run) return;
+    current = run;
+    try { await execute(run); } finally {
+      if (current === run) current = null;
+      pump();
+    }
+  }
+
+  function enqueue(run) {
+    if (!run) return;
+    if (run.queue === "Skip if another alert is playing" && (current || queue.length)) return;
+    if (run.queue === "Interrupt what is playing") interrupt();
+    run.priority = Number(run.priority) || 0;
+    queue.push(run);
+    queue.sort((a, b) => b.priority - a.priority);
+    pump();
+  }
+
+  function handle(message) {
+    if (!message || !message.type) return;
+    if (message.type === "status") {
+      state.viewers = Number(message.viewers || 0);
+      if (type === "viewer-count") render();
+      return;
+    }
+    if (message.type === "event") {
+      ingest(message.event);
+      return;
+    }
+    if (message.type === "rule-run") {
+      enqueue(message.run);
+    }
+  }
+
+  function connect() {
+    const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(protocol + "//" + location.host + "/ws?token=" + encodeURIComponent(params.get("token") || ""));
+    socket.addEventListener("open", () => {
+      try { socket.send(JSON.stringify({ type: "console", enabled: true })); } catch (error) {}
+    });
+    socket.addEventListener("message", event => {
+      let message = null;
+      try { message = JSON.parse(event.data); } catch (error) { return; }
+      handle(message);
+    });
+    socket.addEventListener("close", () => setTimeout(connect, 3000));
+  }
+
+  async function loadGoal() {
+    try {
+      const response = await fetch("/api/rules", { cache: "no-store" });
+      if (!response.ok) return;
+      const data = await response.json();
+      const rule = (data.rules || []).find(item => item.event === "like" && item.enabled !== false);
+      const goal = Number(rule && rule.trigger && rule.trigger.goal);
+      if (goal > 0) {
+        state.goal = goal;
+        render();
+      }
+    } catch (error) {
+      // Keep the default target.
+    }
+  }
+
+  body = base(titles[type] ?? "Widget");
+  render();
+  if (type === "goal-bar") loadGoal();
+  connect();
+})();
+</script>
+</body>
+</html>
