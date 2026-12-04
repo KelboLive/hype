@@ -871,25 +871,31 @@ fn common_meta(common: Option<&CommonMessageData>) -> (i64, i64) {
     )
 }
 
+fn user_avatar(user: Option<&UserIdentity>) -> String {
+    user.and_then(|item| item.avatar_thumb.as_ref())
+        .and_then(|image| image.url_list.first())
+        .cloned()
+        .unwrap_or_default()
+}
+
 fn user_json_full(user: Option<&UserIdentity>) -> Value {
     let unique_id = user.map(|item| item.unique_id.clone()).unwrap_or_default();
     let nickname = user.map(|item| item.nickname.clone()).unwrap_or_default();
-    let avatar = user
-        .and_then(|item| item.avatar_thumb.as_ref())
-        .and_then(|image| image.url_list.first())
-        .cloned()
-        .unwrap_or_default();
     json!({
         "uniqueId": unique_id,
         "nickname": nickname,
-        "profilePictureUrl": avatar
+        "profilePictureUrl": user_avatar(user)
     })
 }
 
 fn user_json_min(user: Option<&UserIdentity>) -> Value {
     let unique_id = user.map(|item| item.unique_id.clone()).unwrap_or_default();
     let nickname = user.map(|item| item.nickname.clone()).unwrap_or_default();
-    json!({ "uniqueId": unique_id, "nickname": nickname })
+    json!({
+        "uniqueId": unique_id,
+        "nickname": nickname,
+        "profilePictureUrl": user_avatar(user)
+    })
 }
 
 fn handle_chat(state: &Arc<AppState>, message: WebcastChatMessage) -> bool {

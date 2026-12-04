@@ -3682,10 +3682,30 @@ function buildEventRow(event) {
   icon.className = "event-type " + event.type;
   icon.innerHTML = '<svg class="icon"><use href="#' + (EVENT_ICONS[event.type] || "i-activity") + '"/></svg>';
 
+  const displayName = eventDisplayName(event);
+  const avatarUrl = event.user && event.user.profilePictureUrl;
+  const avatar = document.createElement("span");
+  avatar.className = "avatar xs";
+  const fallback = (displayName || "?").trim().charAt(0).toUpperCase() || "?";
+  if (avatarUrl) {
+    const image = document.createElement("img");
+    image.src = avatarUrl;
+    image.alt = "";
+    image.loading = "lazy";
+    image.referrerPolicy = "no-referrer";
+    image.addEventListener("error", () => {
+      image.remove();
+      avatar.textContent = fallback;
+    }, { once: true });
+    avatar.appendChild(image);
+  } else {
+    avatar.textContent = fallback;
+  }
+
   const body = document.createElement("div");
   body.className = "event-body";
   const name = document.createElement("b");
-  name.textContent = eventDisplayName(event);
+  name.textContent = displayName;
   body.appendChild(name);
 
   if (event.type === "join") {
@@ -3740,7 +3760,7 @@ function buildEventRow(event) {
     meta.appendChild(amount);
   }
 
-  row.append(time, icon, body, meta);
+  row.append(time, icon, avatar, body, meta);
   return row;
 }
 

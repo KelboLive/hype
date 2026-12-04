@@ -1645,7 +1645,7 @@ dependencies = [
 
 [[package]]
 name = "hype"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "axum",
  "live-toolkit-engine",

@@ -94,9 +94,18 @@
     font-size: 0.72em;
     font-weight: 700;
     flex: none;
+    overflow: hidden;
+  }
+  .w-avatar img, .chat-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+    display: block;
   }
   .w-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .w-amount { margin-left: auto; color: var(--amber); font-weight: 600; white-space: nowrap; }
+  .w-amount { margin-left: auto; color: var(--amber); font-weight: 600; white-space: nowrap; display: inline-flex; align-items: center; gap: 0.35em; }
+  .w-gift-thumb { width: 1.25em; height: 1.25em; object-fit: contain; flex: none; }
   .track { height: 0.67em; border-radius: 999px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
   .fill {
     height: 100%;
@@ -105,7 +114,20 @@
     border-radius: 999px;
     transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .chat-line { display: flex; gap: 0.44em; font-size: 0.89em; }
+  .chat-line { display: flex; align-items: center; gap: 0.44em; font-size: 0.89em; }
+  .chat-avatar {
+    width: 1.35em;
+    height: 1.35em;
+    border-radius: 50%;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    flex: none;
+    background: var(--grad);
+    color: #04120f;
+    font-size: 0.72em;
+    font-weight: 700;
+  }
   .chat-line b { color: #7dd3fc; font-weight: 600; white-space: nowrap; }
   .chat-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-line + .chat-line { margin-top: 0.33em; }
@@ -178,6 +200,7 @@
     background: rgba(255, 255, 255, 0.08);
   }
   .alert-badge img { width: 100%; height: 100%; object-fit: contain; }
+  .alert-badge img.alert-avatar { object-fit: cover; border-radius: 50%; }
   .alert-copy { min-width: 0; }
   .alert-kicker {
     font-size: 2.4cqw;
@@ -311,6 +334,28 @@
     return user.nickname || user.uniqueId || "Viewer";
   }
 
+  function userAvatar(event) {
+    const user = event && event.user ? event.user : {};
+    return user.profilePictureUrl || "";
+  }
+
+  function paintAvatar(node, name, url) {
+    if (!node) return;
+    node.textContent = initial(name);
+    if (!url) return;
+    const image = document.createElement("img");
+    image.alt = "";
+    image.loading = "lazy";
+    image.referrerPolicy = "no-referrer";
+    image.src = url;
+    image.addEventListener("error", () => {
+      image.remove();
+      node.textContent = initial(name);
+    }, { once: true });
+    node.textContent = "";
+    node.appendChild(image);
+  }
+
   function formatNumber(value) {
     return Number(value || 0).toLocaleString("en-US");
   }
@@ -321,12 +366,13 @@
       return;
     }
     chatLines.innerHTML = chats.slice(-4).map(item =>
-      '<div class="chat-line"><b></b><span></span></div>'
+      '<div class="chat-line"><span class="chat-avatar"></span><b></b><span></span></div>'
     ).join("");
     const lines = [...chatLines.querySelectorAll(".chat-line")];
     chats.slice(-4).forEach((item, index) => {
+      paintAvatar(lines[index].querySelector(".chat-avatar"), item.name, item.avatar);
       lines[index].querySelector("b").textContent = item.name;
-      lines[index].querySelector("span").textContent = item.text;
+      lines[index].querySelector("span:last-child").textContent = item.text;
     });
   }
 
@@ -342,20 +388,20 @@
     gifts.slice(-3).forEach((item, index) => {
       const row = rows[index];
       const avatar = row.querySelector(".w-avatar");
-      avatar.textContent = initial(item.name);
+      paintAvatar(avatar, item.name, item.avatar);
+      const amount = row.querySelector(".w-amount");
+      amount.textContent = item.label;
       if (item.image) {
-        const img = document.createElement("img");
-        img.className = "w-gift-img";
-        img.alt = "";
-        img.loading = "lazy";
-        img.src = item.image;
-        img.addEventListener("error", () => {
-          if (img.parentNode === row) img.replaceWith(avatar);
-        }, { once: true });
-        avatar.replaceWith(img);
+        const image = document.createElement("img");
+        image.className = "w-gift-thumb";
+        image.alt = "";
+        image.loading = "lazy";
+        image.referrerPolicy = "no-referrer";
+        image.src = item.image;
+        image.addEventListener("error", () => image.remove(), { once: true });
+        amount.prepend(image);
       }
       row.querySelector(".w-name").textContent = item.name;
-      row.querySelector(".w-amount").textContent = item.label;
     });
   }
 
@@ -370,7 +416,7 @@
   function renderTopGifter() {
     let best = null;
     gifters.forEach((value, key) => {
-      if (!best || value.coins > best.coins) best = { name: key, coins: value.coins };
+      if (!best || value.coins > best.coins) best = { name: key, coins: value.coins, avatar: value.avatar || "" };
     });
     if (!best) {
       topGifter.root.classList.add("is-empty");
@@ -380,7 +426,7 @@
       return;
     }
     topGifter.root.classList.remove("is-empty");
-    topGifter.avatar.textContent = initial(best.name);
+    paintAvatar(topGifter.avatar, best.name, best.avatar);
     topGifter.name.textContent = best.name;
     topGifter.amount.textContent = formatNumber(best.coins);
   }
@@ -388,7 +434,7 @@
   function renderTopLiker() {
     let best = null;
     likers.forEach((value, key) => {
-      if (!best || value > best.count) best = { name: key, count: value };
+      if (!best || value.count > best.count) best = { name: key, count: value.count, avatar: value.avatar || "" };
     });
     if (!best) {
       topLiker.root.classList.add("is-empty");
@@ -398,7 +444,7 @@
       return;
     }
     topLiker.root.classList.remove("is-empty");
-    topLiker.avatar.textContent = initial(best.name);
+    paintAvatar(topLiker.avatar, best.name, best.avatar);
     topLiker.name.textContent = best.name;
     topLiker.amount.textContent = formatNumber(best.count);
   }
@@ -406,18 +452,19 @@
   function ingest(event) {
     if (!event || !event.type) return;
     if (event.type === "chat") {
-      chats.push({ name: userName(event), text: event.comment || "" });
+      chats.push({ name: userName(event), text: event.comment || "", avatar: userAvatar(event) });
       if (chats.length > 12) chats.shift();
       renderChat();
     } else if (event.type === "gift") {
       const repeat = Number(event.repeatCount || 1);
       const label = (event.giftName || "Gift") + (repeat > 1 ? " x" + repeat : "");
       const name = userName(event);
-      gifts.push({ name, label, image: event.giftImage || "" });
+      gifts.push({ name, label, image: event.giftImage || "", avatar: userAvatar(event) });
       if (gifts.length > 10) gifts.shift();
       const coins = Number(event.totalDiamonds || 0);
       const current = gifters.get(name) || { coins: 0 };
       current.coins += coins;
+      current.avatar = userAvatar(event) || current.avatar || "";
       gifters.set(name, current);
       renderGifts();
       renderTopGifter();
@@ -425,7 +472,10 @@
       const total = Number(event.totalLikeCount || 0);
       if (total > 0) likeTotal = total;
       const name = userName(event);
-      likers.set(name, (likers.get(name) || 0) + Number(event.likeCount || 1));
+      const current = likers.get(name) || { count: 0 };
+      current.count += Number(event.likeCount || 1);
+      current.avatar = userAvatar(event) || current.avatar || "";
+      likers.set(name, current);
       renderGoal();
       renderTopLiker();
     }
@@ -457,23 +507,16 @@
     alertCard.className = "alert-card";
     if (config && config.layout === "Spotlight") alertCard.classList.add("spotlight");
     if (config && config.layout === "Minimal toast") alertCard.classList.add("minimal");
-    if (event && event.giftImage) {
-      const imageUrl = (config && config.image) || (config && config.useGiftArt !== false ? event.giftImage : "");
-      if (imageUrl) {
-        alertBadge.innerHTML = "";
-        const image = document.createElement("img");
-        image.alt = "";
-        image.src = imageUrl;
-        image.addEventListener("error", () => { alertBadge.innerHTML = copy.icon; }, { once: true });
-        alertBadge.appendChild(image);
-      } else {
-        alertBadge.innerHTML = copy.icon;
-      }
-    } else if (config && config.image) {
+    const giftArt = config && config.useGiftArt === false ? "" : (event && event.giftImage) || "";
+    const avatarUrl = event && event.user ? event.user.profilePictureUrl || "" : "";
+    const imageUrl = (config && config.image) || giftArt || avatarUrl;
+    if (imageUrl) {
       alertBadge.innerHTML = "";
       const image = document.createElement("img");
       image.alt = "";
-      image.src = config.image;
+      image.referrerPolicy = "no-referrer";
+      if (imageUrl === avatarUrl) image.className = "alert-avatar";
+      image.src = imageUrl;
       image.addEventListener("error", () => { alertBadge.innerHTML = copy.icon; }, { once: true });
       alertBadge.appendChild(image);
     } else {

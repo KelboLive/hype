@@ -24,7 +24,7 @@ The installer is currently unsigned, so Windows SmartScreen may show a warning o
 - **Alert rules** — pick an event, add filters, then stack actions: show alert, play sound, speak text, wait. The gift trigger has a searchable catalog of 960+ gifts by name, ID and coin value, with runtime TikTok CDN thumbnails. Rules are persisted and run in the Rust engine.
 - **Per-gift popups** — choose a specific gift, then give that rule its own sound and custom popup image. Custom images persist with the rule.
 - **Live gift art** — the overlay uses the gift image URL from the live event at runtime; no TikTok artwork is bundled or redistributed.
-- **Live overlays** — combined overlay plus per-widget browser sources for chat, gifts, goals, top gifter, top liker and viewer count.
+- **Live overlays** — combined overlay plus per-widget browser sources for chat, gifts, goals, top gifter, top liker and viewer count. Viewer profile pictures are loaded from the live event payload, with an initial-based fallback.
 - **Overlay editor** — add, remove, move and scale widgets from any corner. The layout is shared with OBS live.
 - **Sounds** — bundled CC0 library plus uploads and sound packs saved to app data, so they survive restarts and updates.
 - **Event console** — filters, search, pause and replay the last 60 seconds for testing.
@@ -182,7 +182,7 @@ gh release create v0.1.5 `
   --title "Hype 0.1.5" --notes "What changed"
 
 .\publish-update.ps1 -Notes "What changed" `
-  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v0.1.5
+  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v0.1.6
 ```
 
 Commit `latest.json`. The app reads:

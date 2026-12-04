@@ -87,6 +87,7 @@
   }
   .alert-live .badge svg { width: 7cqw; height: 7cqw; }
   .alert-live .badge img { width: 100%; height: 100%; object-fit: contain; }
+  .alert-live .badge img.alert-avatar { object-fit: cover; border-radius: 50%; }
   .alert-live .copy { min-width: 0; }
   .alert-live .kicker {
     font-size: 3cqw;
@@ -159,6 +160,28 @@
     return user.nickname || user.uniqueId || "Viewer";
   }
 
+  function userAvatar(event) {
+    const user = event && event.user ? event.user : {};
+    return user.profilePictureUrl || "";
+  }
+
+  function paintAvatar(node, name, url) {
+    if (!node) return;
+    node.textContent = initial(name);
+    if (!url) return;
+    const image = document.createElement("img");
+    image.alt = "";
+    image.loading = "lazy";
+    image.referrerPolicy = "no-referrer";
+    image.src = url;
+    image.addEventListener("error", () => {
+      image.remove();
+      node.textContent = initial(name);
+    }, { once: true });
+    node.textContent = "";
+    node.appendChild(image);
+  }
+
   function formatNumber(value) {
     return Number(value || 0).toLocaleString("en-US");
   }
@@ -189,12 +212,13 @@
       }
       widget.classList.remove("is-empty");
       body.innerHTML = state.chats.slice(-4).map(item =>
-        '<div class="chat-line"><b></b><span></span></div>'
+        '<div class="chat-line"><span class="chat-avatar"></span><b></b><span></span></div>'
       ).join("");
       const rows = [...body.querySelectorAll(".chat-line")];
       state.chats.slice(-4).forEach((item, index) => {
+        paintAvatar(rows[index].querySelector(".chat-avatar"), item.name, item.avatar);
         rows[index].querySelector("b").textContent = item.name;
-        rows[index].querySelector("span").textContent = item.text;
+        rows[index].querySelector("span:last-child").textContent = item.text;
       });
     } else if (type === "gift-feed") {
       if (!state.gifts.length) {
@@ -208,20 +232,31 @@
       ).join("");
       const rows = [...body.querySelectorAll(".w-line")];
       state.gifts.slice(-3).forEach((item, index) => {
-        rows[index].querySelector(".w-avatar").textContent = initial(item.name);
+        paintAvatar(rows[index].querySelector(".w-avatar"), item.name, item.avatar);
         rows[index].children[1].textContent = item.name;
-        rows[index].querySelector(".w-amount").textContent = item.label;
+        const amount = rows[index].querySelector(".w-amount");
+        amount.textContent = item.label;
+        if (item.image) {
+          const image = document.createElement("img");
+          image.className = "w-gift-thumb";
+          image.alt = "";
+          image.loading = "lazy";
+          image.referrerPolicy = "no-referrer";
+          image.src = item.image;
+          image.addEventListener("error", () => image.remove(), { once: true });
+          amount.prepend(image);
+        }
       });
     } else if (type === "top-gifter" || type === "top-liker") {
       const source = type === "top-gifter" ? state.gifters : state.likers;
       let best = null;
       source.forEach((value, key) => {
-        if (!best || value > best.value) best = { name: key, value };
+        if (!best || value.value > best.value) best = { name: key, value: value.value, avatar: value.avatar || "" };
       });
       const amount = best ? formatNumber(best.value) : "0";
       const name = best ? best.name : "Waiting…";
       body.innerHTML = '<div class="w-line"><span class="w-avatar"></span><span></span><span class="w-amount"></span></div>';
-      body.querySelector(".w-avatar").textContent = best ? initial(name) : "?";
+      paintAvatar(body.querySelector(".w-avatar"), name, best ? best.avatar : "");
       body.querySelector("span:nth-child(2)").textContent = name;
       body.querySelector(".w-amount").textContent = amount;
       widget.classList.toggle("is-empty", !best);
@@ -236,22 +271,30 @@
   function ingest(event) {
     if (!event || !event.type) return;
     if (event.type === "chat") {
-      state.chats.push({ name: userName(event), text: event.comment || "" });
+      state.chats.push({ name: userName(event), text: event.comment || "", avatar: userAvatar(event) });
       if (state.chats.length > 12) state.chats.shift();
     } else if (event.type === "gift") {
       const repeat = Number(event.repeatCount || 1);
       const name = userName(event);
       state.gifts.push({
         name,
-        label: (event.giftName || "Gift") + (repeat > 1 ? " x" + repeat : "")
+        label: (event.giftName || "Gift") + (repeat > 1 ? " x" + repeat : ""),
+        image: event.giftImage || "",
+        avatar: userAvatar(event)
       });
       if (state.gifts.length > 10) state.gifts.shift();
-      state.gifters.set(name, (state.gifters.get(name) || 0) + Number(event.totalDiamonds || 0));
+      const current = state.gifters.get(name) || { value: 0, avatar: "" };
+      current.value += Number(event.totalDiamonds || 0);
+      current.avatar = userAvatar(event) || current.avatar;
+      state.gifters.set(name, current);
     } else if (event.type === "like") {
       const total = Number(event.totalLikeCount || 0);
       if (total > 0) state.likes = total;
       const name = userName(event);
-      state.likers.set(name, (state.likers.get(name) || 0) + Number(event.likeCount || 1));
+      const current = state.likers.get(name) || { value: 0, avatar: "" };
+      current.value += Number(event.likeCount || 1);
+      current.avatar = userAvatar(event) || current.avatar;
+      state.likers.set(name, current);
     }
     if (["goal-bar", "chat-box", "gift-feed", "top-gifter", "top-liker", "effects"].includes(type)) render();
   }
@@ -285,11 +328,15 @@
     card.className = "alert-live" + (config && config.layout === "Spotlight" ? " spotlight" : "");
     card.innerHTML = '<div class="badge">' + copy.icon + '</div><div class="copy"><div class="kicker"></div><div class="headline"></div><div class="detail"></div></div>';
     const badge = card.querySelector(".badge");
-    const imageUrl = (config && config.image) || (config && config.useGiftArt !== false && event ? event.giftImage : "");
+    const giftArt = config && config.useGiftArt === false ? "" : (event && event.giftImage) || "";
+    const avatarUrl = event && event.user ? event.user.profilePictureUrl || "" : "";
+    const imageUrl = (config && config.image) || giftArt || avatarUrl;
     if (imageUrl) {
       badge.innerHTML = "";
       const image = document.createElement("img");
       image.alt = "";
+      image.referrerPolicy = "no-referrer";
+      if (imageUrl === avatarUrl) image.className = "alert-avatar";
       image.src = imageUrl;
       image.addEventListener("error", () => { badge.innerHTML = copy.icon; }, { once: true });
       badge.appendChild(image);

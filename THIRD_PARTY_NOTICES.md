@@ -39,6 +39,9 @@ See `ui-preview/sounds/LICENSE.txt`.
 - **Gift artwork** is loaded at runtime from the image URL sent in the live gift
   event. The icons in `ui-preview/gifts/` are original placeholders used only
   when no live image is available.
+- **Viewer profile pictures** are loaded at runtime from the avatar URL in the
+  live event. They are not bundled with Hype; the app falls back to the viewer's
+  initial when a picture is missing or fails to load.
 
 ## Brand
 
