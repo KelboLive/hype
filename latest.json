@@ -1,11 +1,11 @@
 {
-    "version":  "0.1.10",
-    "notes":  "Hype 0.1.10: clearer TTS fallback output labels and GoXLR routing.",
-    "pub_date":  "2026-12-04T22:30:51Z",
+    "version":  "0.1.11",
+    "notes":  "Hype 0.1.11: offline Piper voice packs, voice manager and GoXLR routing.",
+    "pub_date":  "2026-12-04T23:58:32Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUtEekc1UmdDVEtUSHUyMHJINVZOcmtYTXo1MGEvZVVaNkZrTjUrUVZxUy80VjVjQlhKMHNTMnBrSEUxY1ZBTFNwRmZRcDkwWEJ1QUNNWFFPSklmRWdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDIzNDQ0CWZpbGU6SHlwZV8wLjEuMTBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS4xMApHQUhXZnFtVC9YMW9kUnBjdFBLdVMzT0VUTkw1Wkg3Wm9SMjFZVnFjK0E3K3VVVHZ6RDRTNXIzd1p4UmljbW5ieVZ1ZmVOckY3SnViNW9XTzl4N3ZBQT09Cg==",
-                                             "url":  "https://github.com/KelboLive/hype/releases/download/v0.1.10/Hype_0.1.10_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUo1S0RRS3NKdExncEZaSnJYM2RjM0VkMHVNLytnMVhSSEVYVWJoci9HR3E5WkZKLzNmV3VOU1ptcVR4NXFua29SMVBlQm15T0NwOHN3WjFRRStyVWc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDI4Njk1CWZpbGU6SHlwZV8wLjEuMTFfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS4xMQpOYkJPV2RlMFZrcmdCN2tFclB5b0lMRCtSTTRoQVN4bkQ5UGFydkxBOXR5c2d1c3hWQTFaUzB1UDQ5WGVGYnRWU0xRakNaSjEvemF3QmdtOFRzZ0NEZz09Cg==",
+                                             "url":  "https://github.com/KelboLive/hype/releases/download/v0.1.11/Hype_0.1.11_x64-setup.exe"
                                          }
                   }
 }
