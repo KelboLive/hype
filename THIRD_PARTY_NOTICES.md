@@ -30,11 +30,15 @@ https://creativecommons.org/publicdomain/zero/1.0/
 
 See `ui-preview/sounds/LICENSE.txt`.
 
-## Gift icons
+## Gift art and catalog
 
-The gift icons in `ui-preview/gifts/` are original placeholders created for
-Hype. They do not use TikTok's gift artwork and are covered by the project's
-MIT license.
+- **Gift catalog metadata** (gift names, IDs and coin values) is derived from
+  the public `antiops/tiktok-trending-data` dataset:
+  https://github.com/antiops/tiktok-trending-data
+  No gift artwork is included.
+- **Gift artwork** is loaded at runtime from the image URL sent in the live gift
+  event. The icons in `ui-preview/gifts/` are original placeholders used only
+  when no live image is available.
 
 ## Brand
 

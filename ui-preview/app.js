@@ -344,9 +344,11 @@ function ruleSubtitle(rule) {
     const step = Number(trigger.goal) || 50000;
     return "Every " + step.toLocaleString("en-US") + " likes";
   }
-  if (rule.event === "gift" && trigger.value && trigger.value !== "Any value") {
+  if (rule.event === "gift") {
     const gift = trigger.gift && trigger.gift !== "Any gift" ? trigger.gift : "a gift";
-    return "When " + gift + " is " + String(trigger.value).toLowerCase();
+    const value = trigger.value && trigger.value !== "Any value" ? String(trigger.value).toLowerCase() : "";
+    if (value) return "When " + gift + " is " + value;
+    return gift === "a gift" ? "When a gift arrives" : "When " + gift + " is given";
   }
   if (rule.event === "chat" && trigger.contains) {
     return 'When chat contains "' + trigger.contains + '"';
@@ -401,12 +403,175 @@ function syncTriggerUI() {
   });
 }
 
+// ---------- Gift catalog and picker ----------
+const giftPicker = document.getElementById("gift-picker");
+const giftPickerName = document.getElementById("gift-picker-name");
+const giftPickerMeta = document.getElementById("gift-picker-meta");
+const giftPop = document.getElementById("gift-pop");
+const giftSearch = document.getElementById("gift-search");
+const giftList = document.getElementById("gift-list");
+const giftNameInput = document.getElementById("trigger-gift");
+const giftIdInput = document.getElementById("trigger-gift-id");
+
+let giftCatalog = [
+  { id: 0, name: "Any gift", coins: 0, image: "" },
+  { id: 5655, name: "Rose", coins: 1, image: "" },
+  { id: 5269, name: "TikTok", coins: 1, image: "" },
+  { id: 7985, name: "Lion's Mane", coins: 500, image: "" },
+  { id: 12872, name: "Lion", coins: 29999, image: "" },
+  { id: 14219, name: "TikTok Universe", coins: 44999, image: "" }
+];
+let giftFiltered = [];
+let giftHighlight = 0;
+
+function applyGiftIcon(node, gift) {
+  if (!node) return;
+  const fallback = '<svg class="icon icon-sm"><use href="#i-gift"/></svg>';
+  if (!gift || !gift.image) {
+    node.innerHTML = fallback;
+    return;
+  }
+  node.innerHTML = "";
+  const image = document.createElement("img");
+  image.alt = "";
+  image.loading = "lazy";
+  image.decoding = "async";
+  image.referrerPolicy = "no-referrer";
+  image.src = gift.image;
+  image.addEventListener("error", () => { node.innerHTML = fallback; }, { once: true });
+  node.appendChild(image);
+}
+
+function selectedGift() {
+  const id = Number(giftIdInput.value) || 0;
+  const name = giftNameInput.value || "Any gift";
+  return giftCatalog.find(gift => gift.id === id)
+    || giftCatalog.find(gift => gift.name === name)
+    || { id, name, coins: 0, image: "" };
+}
+
+function syncGiftPicker() {
+  if (!giftPickerName) return;
+  const gift = selectedGift();
+  giftPickerName.textContent = gift.name;
+  giftPickerMeta.textContent = gift.id === 0
+    ? "Every gift"
+    : gift.coins.toLocaleString("en-US") + " coins · #" + gift.id;
+  applyGiftIcon(giftPicker.querySelector(".gift-picker-icon"), gift);
+}
+
+function renderGiftList() {
+  if (!giftList) return;
+  const query = giftSearch.value.trim().toLowerCase();
+  giftFiltered = query
+    ? giftCatalog.filter(gift => gift.name.toLowerCase().includes(query) || String(gift.id).includes(query))
+    : giftCatalog.slice();
+  if (!giftFiltered.length) {
+    giftList.innerHTML = '<div class="gift-empty">No gifts match that search.</div>';
+    return;
+  }
+  giftHighlight = Math.max(0, Math.min(giftHighlight, giftFiltered.length - 1));
+  giftList.innerHTML = giftFiltered.map((gift, index) => {
+    const selected = gift.id === (Number(giftIdInput.value) || 0) && gift.name === giftNameInput.value;
+    const meta = gift.id === 0 ? "Every gift" : "#" + gift.id;
+    return '<button type="button" class="gift-option' + (selected ? " selected" : "") + (index === giftHighlight ? " highlight" : "") + '" data-gift-index="' + index + '">'
+      + '<span class="go-icon"><svg class="icon icon-sm"><use href="#i-gift"/></svg></span>'
+      + '<span class="go-copy"><span class="go-name"></span><span class="go-id">' + meta + '</span></span>'
+      + '<span class="go-coins">' + (gift.id === 0 ? "All" : gift.coins.toLocaleString("en-US")) + '</span>'
+      + '</button>';
+  }).join("");
+  giftList.querySelectorAll(".gift-option").forEach(button => {
+    const gift = giftFiltered[Number(button.dataset.giftIndex)];
+    button.querySelector(".go-name").textContent = gift.name;
+    applyGiftIcon(button.querySelector(".go-icon"), gift);
+    button.addEventListener("click", () => chooseGift(gift));
+  });
+}
+
+function openGiftPop() {
+  if (!giftPop) return;
+  giftHighlight = 0;
+  giftSearch.value = "";
+  giftPop.hidden = false;
+  giftPicker.setAttribute("aria-expanded", "true");
+  renderGiftList();
+  giftSearch.focus();
+}
+
+function closeGiftPop() {
+  if (!giftPop) return;
+  giftPop.hidden = true;
+  giftPicker.setAttribute("aria-expanded", "false");
+}
+
+function chooseGift(gift) {
+  giftNameInput.value = gift.name;
+  giftIdInput.value = String(gift.id);
+  syncGiftPicker();
+  closeGiftPop();
+  markEditorChanged();
+}
+
+if (giftPicker) {
+  giftPicker.addEventListener("click", event => {
+    event.preventDefault();
+    if (giftPop.hidden) openGiftPop();
+    else closeGiftPop();
+  });
+  giftSearch.addEventListener("input", () => {
+    giftHighlight = 0;
+    renderGiftList();
+  });
+  giftSearch.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeGiftPop();
+      giftPicker.focus();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      giftHighlight = Math.max(0, Math.min(giftFiltered.length - 1, giftHighlight + (event.key === "ArrowDown" ? 1 : -1)));
+      renderGiftList();
+      const active = giftList.querySelector(".gift-option.highlight");
+      if (active) active.scrollIntoView({ block: "nearest" });
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      chooseGift(giftFiltered[giftHighlight] || giftFiltered[0]);
+    }
+  });
+  document.addEventListener("click", event => {
+    if (!giftPop.hidden && !event.target.closest(".gift-field")) closeGiftPop();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !giftPop.hidden) closeGiftPop();
+  });
+  fetch("data/gifts.json", { cache: "no-store" })
+    .then(response => response.ok ? response.json() : null)
+    .then(list => {
+      if (!Array.isArray(list) || !list.length) return;
+      giftCatalog = [{ id: 0, name: "Any gift", coins: 0, image: "" }].concat(
+        list.map(gift => ({
+          id: Number(gift.id) || 0,
+          name: String(gift.name || ""),
+          coins: Number(gift.coins) || 0,
+          image: String(gift.image || "")
+        }))
+          .filter(gift => gift.id && gift.name)
+          .sort((a, b) => a.coins - b.coins || a.name.localeCompare(b.name))
+      );
+      syncGiftPicker();
+      if (!giftPop.hidden) renderGiftList();
+    })
+    .catch(() => {});
+  syncGiftPicker();
+}
+
 function captureAction(type) {
   if (type === "alert") {
     return {
       layout: editorValue("alert-layout") || "Gift burst",
       duration: parseInt(editorValue("alert-duration"), 10) || 4,
-      useGiftArt: useGiftArt.checked
+      useGiftArt: useGiftArt.checked,
+      image: !useGiftArt.checked && customImage ? customImage.url : ""
     };
   }
   if (type === "sound") {
@@ -438,7 +603,11 @@ function captureEditor() {
   rule.trigger = (() => {
     switch (rule.event) {
       case "gift":
-        return { gift: editorValue("trigger-gift"), value: editorValue("trigger-gift-value") };
+        return {
+          gift: editorValue("trigger-gift"),
+          giftId: Number(editorValue("trigger-gift-id")) || 0,
+          value: editorValue("trigger-gift-value")
+        };
       case "follow":
         return { who: editorValue("trigger-follow-who"), cooldown: editorValue("trigger-follow-cooldown") };
       case "like":
@@ -472,8 +641,28 @@ function captureEditor() {
   };
 }
 
-function findSoundByName(name) {
-  return allSounds().find(sound => sound.name === name) || SOUNDS[0] || null;
+function findSoundByName(name, file) {
+  const sounds = allSounds();
+  if (file) {
+    const byFile = sounds.find(sound => sound.file === file || sound.url === file);
+    if (byFile) return byFile;
+  }
+  return sounds.find(sound => sound.name === name) || null;
+}
+
+function soundFromConfig(config) {
+  const found = findSoundByName(config.name, config.file);
+  if (found) return found;
+  if (config.name) {
+    return {
+      id: "missing-" + config.name,
+      name: config.name,
+      cat: "Your uploads",
+      file: config.file || "",
+      url: config.file || ""
+    };
+  }
+  return SOUNDS[0] || null;
 }
 
 function applyActionConfig(type, config) {
@@ -482,13 +671,18 @@ function applyActionConfig(type, config) {
     const duration = document.getElementById("alert-duration");
     if (layout) layout.value = config.layout || "Gift burst";
     if (duration) duration.value = (config.duration || 4) + " seconds";
-    useGiftArt.checked = config.useGiftArt !== false;
-    if (useGiftArt.checked) showGiftArt();
+    customImage = config.image ? { url: config.image, name: "Custom image" } : null;
+    useGiftArt.checked = config.useGiftArt !== false && !config.image;
+    if (customImage) {
+      showCustomImage(customImage.url, customImage.name);
+    } else {
+      showGiftArt();
+    }
     updateAlertSummary();
   }
 
   if (type === "sound") {
-    selectedSound = findSoundByName(config.name);
+    selectedSound = soundFromConfig(config);
     if (selectedSound) soundBadge.textContent = selectedSound.name;
     TRIM = typeof config.trim === "number" ? config.trim : 3;
     VOLUME = typeof config.volume === "number" ? Math.max(0, Math.min(100, config.volume)) / 100 : 0.8;
@@ -528,6 +722,7 @@ function applyActionConfig(type, config) {
 function applyEditor(rule) {
   if (!rule) return;
   hydrating = true;
+  customImage = null;
   alertTitle.value = rule.name;
   document.getElementById("rule-enabled").checked = rule.enabled !== false;
   ruleEvent.value = rule.event || "gift";
@@ -539,6 +734,7 @@ function applyEditor(rule) {
     if (element && value !== undefined && value !== null) element.value = value;
   };
   setValue("trigger-gift", trigger.gift || "Any gift");
+  setValue("trigger-gift-id", trigger.giftId ?? 0);
   setValue("trigger-gift-value", trigger.value || "Any value");
   setValue("trigger-follow-who", trigger.who || "New followers");
   setValue("trigger-follow-cooldown", trigger.cooldown || "No cooldown");
@@ -569,6 +765,7 @@ function applyEditor(rule) {
   setValue("playback-priority", rule.playback?.priority || "Normal");
 
   alertSub.textContent = ruleSubtitle(rule);
+  syncGiftPicker();
   syncGoalPresets();
   renumberActions();
   buildActionMenu();
@@ -702,11 +899,14 @@ async function loadRuleSet() {
 }
 
 async function initRules() {
+  await loadUploadedSounds();
   const data = await loadRuleSet();
   ruleSet = { version: 1, rules: data.rules };
   activeRuleId = ruleSet.rules[0]?.id || null;
   renderRuleList();
   applyEditor(activeRule());
+  renderSoundCats();
+  renderSounds();
   setSaveState("saved", "Saved");
 }
 
@@ -750,11 +950,19 @@ function loadImageFile(file) {
     toast("That file is not an image");
     return;
   }
-  const url = URL.createObjectURL(file);
-  customImage = { url, name: file.name };
-  showCustomImage(url, file.name);
-  markEditorChanged();
-  toast("Image added");
+  if (file.size > 2 * 1024 * 1024) {
+    toast("Use an image smaller than 2 MB");
+    return;
+  }
+  const reader = new FileReader();
+  reader.addEventListener("load", () => {
+    customImage = { url: reader.result, name: file.name };
+    showCustomImage(customImage.url, file.name);
+    markEditorChanged();
+    toast("Image added");
+  });
+  reader.addEventListener("error", () => toast("Could not read that image"));
+  reader.readAsDataURL(file);
 }
 
 document.getElementById("media-choose").addEventListener("click", event => {
@@ -845,6 +1053,77 @@ let selectedSound = SOUNDS[0];
 let uploadedSounds = [];
 let soundCategory = "All";
 
+async function loadUploadedSounds() {
+  try {
+    const response = await fetch("/api/sounds", { cache: "no-store" });
+    if (!response.ok) return;
+    const payload = await response.json();
+    const list = Array.isArray(payload.sounds) ? payload.sounds : [];
+    uploadedSounds = list
+      .filter(record => record && record.file)
+      .map(record => {
+        const url = record.url || "/media/sounds/" + record.file;
+        return {
+          id: record.id || record.file,
+          name: record.name || record.file,
+          cat: "Your uploads",
+          file: url,
+          url,
+          size: Number(record.size) || 0,
+          uploadedAt: Number(record.uploadedAt) || 0,
+          persisted: true
+        };
+      })
+      .sort((a, b) => b.uploadedAt - a.uploadedAt);
+  } catch (error) {
+    // Opened without the engine: uploads stay session-only.
+  }
+}
+
+async function uploadSoundFile(file, cat) {
+  const data = new FormData();
+  data.append("name", file.name.replace(/\.[^.]+$/, ""));
+  data.append("file", file, file.name);
+  const response = await fetch("/api/sounds", { method: "POST", body: data });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload || !payload.ok || !payload.sound) {
+    throw new Error((payload && payload.error) || "Could not upload " + file.name);
+  }
+  const record = payload.sound;
+  const url = record.url || "/media/sounds/" + record.file;
+  return {
+    id: record.id,
+    name: record.name,
+    cat,
+    file: url,
+    url,
+    size: Number(record.size) || 0,
+    uploadedAt: Number(record.uploadedAt) || Date.now(),
+    persisted: true
+  };
+}
+
+async function removeUploadedSound(sound) {
+  if (!sound || !sound.id || !sound.persisted) return;
+  try {
+    const response = await fetch("/api/sounds/" + encodeURIComponent(sound.id), { method: "DELETE" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+  } catch (error) {
+    toast("Could not remove that sound");
+    return;
+  }
+  uploadedSounds = uploadedSounds.filter(item => item !== sound);
+  if (selectedSound === sound) {
+    selectedSound = SOUNDS[0] || null;
+    soundBadge.textContent = selectedSound ? selectedSound.name : "No sound";
+    updateSoundSummary();
+    markEditorChanged();
+  }
+  renderSoundCats();
+  renderSounds();
+  toast("Sound removed");
+}
+
 function allSounds() {
   return SOUNDS.concat(uploadedSounds);
 }
@@ -889,6 +1168,18 @@ function renderSounds() {
     const cat = document.createElement("span");
     cat.textContent = sound.cat;
     tile.append(title, cat);
+    if (sound.persisted) {
+      const remove = document.createElement("span");
+      remove.className = "sound-remove";
+      remove.textContent = "\u00d7";
+      remove.title = "Remove this uploaded sound";
+      remove.addEventListener("click", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        removeUploadedSound(sound);
+      });
+      tile.appendChild(remove);
+    }
     tile.addEventListener("click", event => {
       event.preventDefault();
       selectedSound = sound;
@@ -962,23 +1253,38 @@ document.getElementById("sound-upload-btn").addEventListener("click", event => {
   document.getElementById("sound-input").click();
 });
 
-document.getElementById("sound-input").addEventListener("change", event => {
+document.getElementById("sound-input").addEventListener("change", async event => {
   const file = event.target.files[0];
+  event.target.value = "";
   if (!file) return;
-  const sound = {
-    id: "upload-" + Date.now(),
-    name: file.name.replace(/\.[^.]+$/, ""),
-    cat: "Your uploads",
-    url: URL.createObjectURL(file)
-  };
-  uploadedSounds.push(sound);
-  selectedSound = sound;
-  soundBadge.textContent = sound.name;
-  updateSoundSummary();
-  renderSoundCats();
-  renderSounds();
-  playSelected();
-  toast("Sound added");
+  try {
+    const sound = await uploadSoundFile(file, "Your uploads");
+    uploadedSounds.unshift(sound);
+    selectedSound = sound;
+    soundBadge.textContent = sound.name;
+    updateSoundSummary();
+    renderSoundCats();
+    renderSounds();
+    playSelected();
+    markEditorChanged();
+    toast("Sound saved");
+  } catch (error) {
+    const sound = {
+      id: "upload-" + Date.now(),
+      name: file.name.replace(/\.[^.]+$/, ""),
+      cat: "Your uploads",
+      url: URL.createObjectURL(file)
+    };
+    uploadedSounds.unshift(sound);
+    selectedSound = sound;
+    soundBadge.textContent = sound.name;
+    updateSoundSummary();
+    renderSoundCats();
+    renderSounds();
+    playSelected();
+    markEditorChanged();
+    toast(error.message + " \u2014 kept for this session only");
+  }
 });
 
 soundSearch.addEventListener("input", renderSounds);
@@ -988,23 +1294,31 @@ document.getElementById("sound-pack-btn").addEventListener("click", event => {
   document.getElementById("sound-pack-input").click();
 });
 
-document.getElementById("sound-pack-input").addEventListener("change", event => {
+document.getElementById("sound-pack-input").addEventListener("change", async event => {
   const files = Array.from(event.target.files || []);
+  event.target.value = "";
   if (!files.length) return;
-  files.forEach(file => {
-    uploadedSounds.push({
-      id: "pack-" + Date.now() + "-" + file.name,
-      name: file.name.replace(/\.[^.]+$/, ""),
-      cat: "Your packs",
-      url: URL.createObjectURL(file)
-    });
-  });
-  selectedSound = uploadedSounds[uploadedSounds.length - 1];
-  soundBadge.textContent = selectedSound.name;
-  updateSoundSummary();
+  let added = 0;
+  let failed = 0;
+  for (const file of files) {
+    try {
+      const sound = await uploadSoundFile(file, "Your packs");
+      uploadedSounds.unshift(sound);
+      selectedSound = sound;
+      added += 1;
+    } catch (error) {
+      failed += 1;
+    }
+  }
+  if (added) {
+    soundBadge.textContent = selectedSound.name;
+    updateSoundSummary();
+    markEditorChanged();
+  }
   renderSoundCats();
   renderSounds();
-  toast(files.length + " sounds imported");
+  if (added) toast(added + " sounds imported" + (failed ? ", " + failed + " failed" : ""));
+  else toast(failed ? "Could not import those sounds" : "No sounds selected");
 });
 
 const soundVolume = document.getElementById("sound-volume");

@@ -28,6 +28,7 @@ async fn main() -> anyhow::Result<()> {
         history_path,
         rules_path: manifest.join("rules.json"),
         layout_path: manifest.join("layout.json"),
+        sounds_dir: manifest.join("sounds"),
     };
     let listener = bind(port)?;
     run(config, listener).await

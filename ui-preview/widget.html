@@ -86,6 +86,7 @@
     font: 700 5.4cqw "Space Grotesk", sans-serif;
   }
   .alert-live .badge svg { width: 7cqw; height: 7cqw; }
+  .alert-live .badge img { width: 100%; height: 100%; object-fit: contain; }
   .alert-live .copy { min-width: 0; }
   .alert-live .kicker {
     font-size: 3cqw;
@@ -283,6 +284,16 @@
     const card = document.createElement("div");
     card.className = "alert-live" + (config && config.layout === "Spotlight" ? " spotlight" : "");
     card.innerHTML = '<div class="badge">' + copy.icon + '</div><div class="copy"><div class="kicker"></div><div class="headline"></div><div class="detail"></div></div>';
+    const badge = card.querySelector(".badge");
+    const imageUrl = (config && config.image) || (config && config.useGiftArt !== false && event ? event.giftImage : "");
+    if (imageUrl) {
+      badge.innerHTML = "";
+      const image = document.createElement("img");
+      image.alt = "";
+      image.src = imageUrl;
+      image.addEventListener("error", () => { badge.innerHTML = copy.icon; }, { once: true });
+      badge.appendChild(image);
+    }
     card.querySelector(".kicker").textContent = copy.kicker;
     card.querySelector(".headline").textContent = copy.headline;
     card.querySelector(".detail").textContent = copy.detail;
@@ -306,10 +317,11 @@
   function playSound(config) {
     const file = (config && config.file) || SOUNDS.get(config && config.name);
     if (!file) return Promise.resolve();
+    const src = /^[a-z][a-z0-9+.-]*:|\//i.test(file) ? file : "sounds/" + file;
     return new Promise(resolve => {
       try {
         if (activeAudio) activeAudio.pause();
-        const audio = new Audio("sounds/" + file);
+        const audio = new Audio(src);
         audio.volume = Math.max(0, Math.min(1, Number(config.volume ?? 80) / 100));
         activeAudio = audio;
         let done = false;

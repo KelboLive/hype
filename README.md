@@ -21,10 +21,12 @@ The installer is currently unsigned, so Windows SmartScreen may show a warning o
 ## Features
 
 - **Read-only TikTok LIVE connection** — joins, chats, gifts, follows, shares, likes and viewer counts. No login, no chat sending.
-- **Alert rules** — pick an event, add filters, then stack actions: show alert, play sound, speak text, wait. Rules are persisted and run in the Rust engine.
+- **Alert rules** — pick an event, add filters, then stack actions: show alert, play sound, speak text, wait. The gift trigger has a searchable catalog of 960+ gifts by name, ID and coin value, with runtime TikTok CDN thumbnails. Rules are persisted and run in the Rust engine.
+- **Per-gift popups** — choose a specific gift, then give that rule its own sound and custom popup image. Custom images persist with the rule.
+- **Live gift art** — the overlay uses the gift image URL from the live event at runtime; no TikTok artwork is bundled or redistributed.
 - **Live overlays** — combined overlay plus per-widget browser sources for chat, gifts, goals, top gifter, top liker and viewer count.
 - **Overlay editor** — add, remove, move and scale widgets from any corner. The layout is shared with OBS live.
-- **Sounds** — bundled CC0 library plus local uploads and packs.
+- **Sounds** — bundled CC0 library plus uploads and sound packs saved to app data, so they survive restarts and updates.
 - **Event console** — filters, search, pause and replay the last 60 seconds for testing.
 - **Welcome engine** — first chat, returning viewers, per-audience messages and voice previews.
 - **Headless + tray** — closing the dashboard releases WebView2 while the engine and overlays keep running.
@@ -174,13 +176,13 @@ Keep that key secret and back it up. If it is lost, already-installed copies can
 Publish a release:
 
 ```powershell
-gh release create v0.1.4 `
-  target/release/bundle/nsis/Hype_0.1.4_x64-setup.exe `
-  target/release/bundle/nsis/Hype_0.1.4_x64-setup.exe.sig `
-  --title "Hype 0.1.4" --notes "What changed"
+gh release create v0.1.5 `
+  target/release/bundle/nsis/Hype_0.1.5_x64-setup.exe `
+  target/release/bundle/nsis/Hype_0.1.5_x64-setup.exe.sig `
+  --title "Hype 0.1.5" --notes "What changed"
 
 .\publish-update.ps1 -Notes "What changed" `
-  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v0.1.4
+  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v0.1.5
 ```
 
 Commit `latest.json`. The app reads:

@@ -52,7 +52,7 @@ The script copies `../ui-preview` into `src-tauri/ui-preview`, builds the dashbo
 Output:
 
 ```text
-target/release/bundle/nsis/Hype_0.1.4_x64-setup.exe
+target/release/bundle/nsis/Hype_0.1.5_x64-setup.exe
 ```
 
 The installer is per-user (`%LOCALAPPDATA%\Hype`), creates Start Menu and Desktop shortcuts, bundles both executables and the full UI, and embeds the WebView2 bootstrapper. It is unsigned, so SmartScreen may warn.
@@ -79,12 +79,12 @@ Release workflow:
 ```powershell
 # bump Cargo.toml and tauri.conf.json first
 .\package.ps1
-gh release create v0.1.4 `
-  target/release/bundle/nsis/Hype_0.1.4_x64-setup.exe `
-  target/release/bundle/nsis/Hype_0.1.4_x64-setup.exe.sig `
-  --title "Hype 0.1.4" --notes "What changed"
+gh release create v0.1.5 `
+  target/release/bundle/nsis/Hype_0.1.5_x64-setup.exe `
+  target/release/bundle/nsis/Hype_0.1.5_x64-setup.exe.sig `
+  --title "Hype 0.1.5" --notes "What changed"
 .\publish-update.ps1 -Notes "What changed" `
-  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v0.1.4
+  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v0.1.5
 # commit latest.json
 ```
 

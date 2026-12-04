@@ -38,6 +38,10 @@ Copy-Item $dashboardSource $dashboardTarget -Force
 Write-Host "Sidecar ready: $dashboardTarget"
 
 Write-Host "Building installer..."
+$staging = Join-Path $root "target\$profile\ui-preview"
+if (Test-Path $staging) {
+    Remove-Item $staging -Recurse -Force
+}
 $keyPath = $env:HYPE_UPDATER_KEY
 if (-not $keyPath) {
     $keyPath = Join-Path $env:APPDATA "com.livetoolkit.app\updater-private.key"
@@ -58,6 +62,26 @@ if ($Debug) {
 & npx @tauriArgs
 if ($LASTEXITCODE -ne 0) {
     throw "Tauri build failed"
+}
+
+$stagedUi = Join-Path $root "target\$profile\ui-preview"
+$required = @(
+    "fonts\inter-latin.woff2",
+    "fonts\space-grotesk-latin.woff2",
+    "gifts\lion.png",
+    "sounds\casino_cardFan1.ogg",
+    "index.html",
+    "overlay.html",
+    "widget.html"
+)
+foreach ($relative in $required) {
+    if (-not (Test-Path (Join-Path $stagedUi $relative))) {
+        throw "Bundled UI is missing $relative. Resource folders were flattened."
+    }
+}
+$flatSounds = Get-ChildItem $stagedUi -File -Filter "*.ogg" -ErrorAction SilentlyContinue
+if ($flatSounds) {
+    throw "Bundled UI contains flattened sound files. Clean the staging directory and rebuild."
 }
 
 Write-Host "Done. Look in src-tauri/target/$profile/bundle/nsis/"

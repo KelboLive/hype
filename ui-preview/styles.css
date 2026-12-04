@@ -815,6 +815,83 @@ kbd {
 }
 .goal-preset:hover { border-color: var(--border-strong); color: var(--text); }
 .goal-preset.active { border-color: rgba(45, 212, 191, 0.45); background: var(--accent-soft); color: var(--accent); }
+.gift-field { position: relative; min-width: 0; }
+.gift-picker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.gift-picker:hover, .gift-picker[aria-expanded="true"] { border-color: rgba(45, 212, 191, 0.5); background: var(--panel-3); }
+.gift-picker-icon {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.gift-picker-copy { display: flex; flex-direction: column; min-width: 0; }
+.gift-picker-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gift-picker-meta { font-size: 11px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gift-picker-chevron { margin-left: auto; flex: none; color: var(--text-3); transition: transform 0.15s; }
+.gift-picker[aria-expanded="true"] .gift-picker-chevron { transform: rotate(180deg); }
+.gift-pop {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(420px, 86vw);
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--panel-solid);
+  box-shadow: 0 26px 50px -22px rgba(0, 0, 0, 0.85);
+}
+.gift-pop-head { padding-bottom: 6px; }
+.gift-pop-head .input { width: 100%; }
+.gift-list { max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.gift-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.gift-option:hover, .gift-option.highlight { background: var(--panel-3); }
+.gift-option.selected { background: var(--accent-soft); color: var(--accent); }
+.gift-option .go-icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--panel-3);
+  color: var(--accent);
+}
+.gift-option .go-copy { display: flex; flex-direction: column; min-width: 0; }
+.gift-option .go-name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gift-option .go-id { font-size: 10px; color: var(--text-3); }
+.gift-option .go-coins { margin-left: auto; font-size: 11px; color: var(--amber); white-space: nowrap; }
+.gift-empty { padding: 14px; color: var(--text-3); font-size: 12px; text-align: center; }
 .update-meter { height: 6px; border-radius: 999px; background: var(--panel-3); overflow: hidden; margin-top: 12px; }
 .update-meter i { display: block; height: 100%; width: 0; background: var(--accent-grad); transition: width 0.2s; }
 .trigger-fields { animation: rule-fade 0.18s ease; }
@@ -1455,6 +1532,31 @@ kbd {
 .sound-tile b { font-size: 12px; font-weight: 600; }
 .sound-tile span { font-size: 10.5px; color: var(--text-2); }
 .sound-note { margin: 10px 0 0; font-size: 11.5px; color: var(--text-3); }
+.sound-tile .sound-remove {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 17px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--text-3);
+  background: var(--panel-3);
+  opacity: 0;
+  transition: 0.15s;
+  cursor: pointer;
+}
+.sound-tile:hover .sound-remove { opacity: 1; }
+.sound-tile .sound-remove:hover { color: #fff; background: #b91c1c; }
+.gift-picker-icon img, .gift-option .go-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+}
 
 /* Usability pass: topbar, notifications, setup, palette */
 button.searchbox { font: inherit; color: var(--text-3); cursor: pointer; text-align: left; }

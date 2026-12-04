@@ -1,11 +1,11 @@
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        State,
+        DefaultBodyLimit, Multipart, Path as AxPath, State,
     },
     http::{header, HeaderMap, HeaderValue, StatusCode, Uri},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{delete, get, post},
     Json, Router,
 };
 use futures_util::{SinkExt, StreamExt};
@@ -48,6 +48,7 @@ pub struct Config {
     pub history_path: PathBuf,
     pub rules_path: PathBuf,
     pub layout_path: PathBuf,
+    pub sounds_dir: PathBuf,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -327,6 +328,8 @@ struct AppState {
     rules: Mutex<Vec<Rule>>,
     layout_path: PathBuf,
     layout: Mutex<Value>,
+    sounds_dir: PathBuf,
+    sounds: Mutex<Vec<Value>>,
     cooldowns: Mutex<HashMap<String, Instant>>,
     followers: Mutex<HashSet<String>>,
     like_milestones: Mutex<HashMap<String, i64>>,
@@ -357,6 +360,8 @@ impl AppState {
             .ok()
             .and_then(|text| serde_json::from_str::<Value>(&text).ok())
             .unwrap_or(Value::Null);
+        let _ = std::fs::create_dir_all(&config.sounds_dir);
+        let sounds = load_sounds_index(&config.sounds_dir);
 
         Arc::new(Self {
             username: config.username.clone(),
@@ -366,6 +371,8 @@ impl AppState {
             rules: Mutex::new(rules),
             layout_path: config.layout_path.clone(),
             layout: Mutex::new(layout),
+            sounds_dir: config.sounds_dir.clone(),
+            sounds: Mutex::new(sounds),
             cooldowns: Mutex::new(HashMap::new()),
             followers: Mutex::new(HashSet::new()),
             like_milestones: Mutex::new(HashMap::new()),
@@ -573,14 +580,26 @@ impl AppState {
                     .get("gift")
                     .and_then(Value::as_str)
                     .unwrap_or("Any gift");
+                let wanted_id = rule
+                    .trigger
+                    .get("giftId")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
                 let gift_name = event
                     .get("giftName")
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                if wanted_gift != "Any gift"
-                    && !wanted_gift.eq_ignore_ascii_case(gift_name)
-                {
-                    return false;
+                let event_id = event
+                    .get("giftId")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
+                if wanted_gift != "Any gift" || wanted_id != 0 {
+                    let id_match = wanted_id != 0 && event_id == wanted_id;
+                    let name_match = wanted_gift != "Any gift"
+                        && wanted_gift.eq_ignore_ascii_case(gift_name);
+                    if !id_match && !name_match {
+                        return false;
+                    }
                 }
 
                 let wanted_value = rule
@@ -798,7 +817,9 @@ impl AppState {
                 "type": "gift",
                 "timestamp": timestamp,
                 "user": user,
+                "giftId": 5655,
                 "giftName": "Rose",
+                "giftImage": "",
                 "repeatCount": 1,
                 "totalDiamonds": 99,
                 "streaking": false
@@ -1073,13 +1094,31 @@ fn handle_gift(state: &Arc<AppState>, message: WebcastGiftMessage) -> bool {
         .as_ref()
         .map(|gift| gift.gift_name.clone())
         .unwrap_or_else(|| "gift".to_string());
+    let gift_image = message
+        .gift_details
+        .as_ref()
+        .and_then(|gift| {
+            gift.gift_image
+                .as_ref()
+                .or(gift.icon.as_ref())
+                .or(gift.preview_image.as_ref())
+        })
+        .and_then(|image| image.url_list.first().cloned())
+        .unwrap_or_default();
+    let gift_id = message
+        .gift_details
+        .as_ref()
+        .map(|gift| gift.id)
+        .unwrap_or(message.gift_id as i64);
     let diamonds = message.diamond_total();
     let event = json!({
         "id": msg_id,
         "type": "gift",
         "timestamp": now_ms(),
         "user": user_json_min(message.user.as_ref()),
+        "giftId": gift_id,
         "giftName": gift_name,
+        "giftImage": gift_image,
         "repeatCount": message.repeat_count,
         "totalDiamonds": diamonds,
         "streaking": !message.is_streak_over()
@@ -1343,12 +1382,250 @@ async fn api_status(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     Json(json!({ "status": status, "counts": counts }))
 }
 
+const SOUND_MAX_BYTES: usize = 32 * 1024 * 1024;
+
+fn load_sounds_index(sounds_dir: &Path) -> Vec<Value> {
+    let text = match std::fs::read_to_string(sounds_dir.join("index.json")) {
+        Ok(text) => text,
+        Err(_) => return Vec::new(),
+    };
+    let list: Vec<Value> = serde_json::from_str(&text).unwrap_or_default();
+    list.into_iter()
+        .filter_map(|mut record| {
+            let file = record.get("file").and_then(Value::as_str)?.to_string();
+            if file.contains('/') || file.contains('\\') {
+                return None;
+            }
+            if !sounds_dir.join(&file).exists() {
+                return None;
+            }
+            record["url"] = json!(format!("/media/sounds/{file}"));
+            Some(record)
+        })
+        .collect()
+}
+
+fn save_sounds_index(sounds_dir: &Path, sounds: &[Value]) -> std::io::Result<()> {
+    let text = serde_json::to_string_pretty(sounds).unwrap_or_else(|_| "[]".into());
+    std::fs::write(sounds_dir.join("index.json"), text)
+}
+
+fn audio_extension(filename: &str, content_type: &str) -> Option<&'static str> {
+    let ext = Path::new(filename)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "mp3" => Some("mp3"),
+        "wav" => Some("wav"),
+        "ogg" | "oga" => Some("ogg"),
+        "m4a" => Some("m4a"),
+        "aac" => Some("aac"),
+        "flac" => Some("flac"),
+        "webm" => Some("webm"),
+        "opus" => Some("opus"),
+        _ => match content_type
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "audio/mpeg" | "audio/mp3" => Some("mp3"),
+            "audio/wav" | "audio/x-wav" | "audio/wave" => Some("wav"),
+            "audio/ogg" => Some("ogg"),
+            "audio/mp4" | "audio/x-m4a" | "audio/m4a" => Some("m4a"),
+            "audio/aac" => Some("aac"),
+            "audio/flac" | "audio/x-flac" => Some("flac"),
+            "audio/webm" => Some("webm"),
+            "audio/opus" => Some("opus"),
+            _ => None,
+        },
+    }
+}
+
+async fn api_sounds(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let sounds = state.sounds.lock().unwrap().clone();
+    Json(json!({ "ok": true, "sounds": sounds }))
+}
+
+async fn api_sounds_upload(
+    State(state): State<Arc<AppState>>,
+    mut multipart: Multipart,
+) -> Response {
+    let mut name = String::new();
+    let mut filename = String::new();
+    let mut content_type = String::new();
+    let mut data: Option<Vec<u8>> = None;
+
+    loop {
+        match multipart.next_field().await {
+            Ok(Some(field)) => {
+                let field_name = field.name().unwrap_or("").to_string();
+                if field_name == "name" {
+                    name = field.text().await.unwrap_or_default();
+                } else if field_name == "file" {
+                    filename = field.file_name().unwrap_or("").to_string();
+                    content_type = field.content_type().unwrap_or("").to_string();
+                    match field.bytes().await {
+                        Ok(bytes) => data = Some(bytes.to_vec()),
+                        Err(error) => {
+                            return (
+                                StatusCode::BAD_REQUEST,
+                                Json(json!({ "ok": false, "error": error.to_string() })),
+                            )
+                                .into_response();
+                        }
+                    }
+                }
+            }
+            Ok(None) => break,
+            Err(error) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "ok": false, "error": error.to_string() })),
+                )
+                    .into_response();
+            }
+        }
+    }
+
+    let Some(bytes) = data else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "missing file field" })),
+        )
+            .into_response();
+    };
+    if bytes.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "the file is empty" })),
+        )
+            .into_response();
+    }
+    if bytes.len() > SOUND_MAX_BYTES {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(json!({ "ok": false, "error": "audio files must be 32 MB or smaller" })),
+        )
+            .into_response();
+    }
+    let Some(ext) = audio_extension(&filename, &content_type) else {
+        return (
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Json(json!({
+                "ok": false,
+                "error": "use an MP3, WAV, OGG, M4A, AAC, FLAC, WebM or OPUS file"
+            })),
+        )
+            .into_response();
+    };
+
+    if name.trim().is_empty() {
+        name = Path::new(&filename)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().to_string())
+            .unwrap_or_else(|| "Uploaded sound".into());
+    }
+    let name = name.trim().to_string();
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let stored = format!("{id}.{ext}");
+    if let Err(error) = tokio::fs::write(state.sounds_dir.join(&stored), &bytes).await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": error.to_string() })),
+        )
+            .into_response();
+    }
+
+    let record = json!({
+        "id": id,
+        "name": name,
+        "file": stored,
+        "url": format!("/media/sounds/{stored}"),
+        "size": bytes.len(),
+        "uploadedAt": now_ms()
+    });
+    let list = {
+        let mut sounds = state.sounds.lock().unwrap();
+        sounds.push(record.clone());
+        sounds.clone()
+    };
+    if let Err(error) = save_sounds_index(&state.sounds_dir, &list) {
+        eprintln!("[rust] could not save sounds index: {error}");
+    }
+
+    (StatusCode::CREATED, Json(json!({ "ok": true, "sound": record }))).into_response()
+}
+
+async fn api_sounds_delete(
+    State(state): State<Arc<AppState>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let removed = {
+        let mut sounds = state.sounds.lock().unwrap();
+        sounds
+            .iter()
+            .position(|record| record.get("id").and_then(Value::as_str) == Some(id.as_str()))
+            .map(|index| sounds.remove(index))
+    };
+    let Some(record) = removed else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "ok": false, "error": "sound not found" })),
+        )
+            .into_response();
+    };
+
+    if let Some(file) = record.get("file").and_then(Value::as_str) {
+        if !file.contains('/') && !file.contains('\\') {
+            let _ = tokio::fs::remove_file(state.sounds_dir.join(file)).await;
+        }
+    }
+    let list = state.sounds.lock().unwrap().clone();
+    if let Err(error) = save_sounds_index(&state.sounds_dir, &list) {
+        eprintln!("[rust] could not save sounds index: {error}");
+    }
+    Json(json!({ "ok": true, "removed": record })).into_response()
+}
+
+async fn api_sound_file(
+    State(state): State<Arc<AppState>>,
+    AxPath(file): AxPath<String>,
+) -> Response {
+    let safe = Path::new(&file)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| name == file)
+        .unwrap_or(false);
+    if !safe || file.is_empty() {
+        return (StatusCode::BAD_REQUEST, "Bad sound path").into_response();
+    }
+
+    match tokio::fs::read(state.sounds_dir.join(&file)).await {
+        Ok(bytes) => {
+            let mut headers = HeaderMap::new();
+            headers.insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static(mime_for(Path::new(&file))),
+            );
+            headers.insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=31536000, immutable"),
+            );
+            (headers, bytes).into_response()
+        }
+        Err(_) => (StatusCode::NOT_FOUND, "Not found").into_response(),
+    }
+}
+
 async fn api_rules(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let rules = state.rules.lock().unwrap().clone();
     Json(json!({ "version": 1, "rules": rules }))
-}
-
-async fn api_rules_put(
+}async fn api_rules_put(
     State(state): State<Arc<AppState>>,
     Json(set): Json<RuleSet>,
 ) -> Response {
@@ -1554,7 +1831,12 @@ fn mime_for(path: &Path) -> &'static str {
         "woff" => "font/woff",
         "mp3" => "audio/mpeg",
         "wav" => "audio/wav",
-        "ogg" => "audio/ogg",
+        "ogg" | "oga" => "audio/ogg",
+        "m4a" => "audio/mp4",
+        "aac" => "audio/aac",
+        "flac" => "audio/flac",
+        "webm" => "audio/webm",
+        "opus" => "audio/ogg",
         _ => "application/octet-stream",
     }
 }
@@ -1589,6 +1871,10 @@ pub async fn run(config: Config, listener: std::net::TcpListener) -> anyhow::Res
         .route("/api/rules/test", post(api_rules_test))
         .route("/api/rules/simulate", post(api_rules_simulate))
         .route("/api/layout", get(api_layout).put(api_layout_put))
+        .route("/api/sounds", get(api_sounds).post(api_sounds_upload))
+        .route("/api/sounds/{id}", delete(api_sounds_delete))
+        .route("/media/sounds/{file}", get(api_sound_file))
+        .layer(DefaultBodyLimit::max(SOUND_MAX_BYTES + 1024 * 1024))
         .fallback(static_handler)
         .with_state(state);
 

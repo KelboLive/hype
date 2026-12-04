@@ -18,6 +18,7 @@ rules.json
 **/rules.json
 layout.json
 **/layout.json
+/spike-rust/sounds/
 
 # Logs, PID files and build logs
 *.log

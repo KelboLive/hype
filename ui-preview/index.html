@@ -280,7 +280,25 @@
 
             <div class="trigger-fields" data-event="gift">
               <div class="grid-2" style="max-width:560px;margin-top:12px">
-                <div class="field"><label data-tip="Match one gift, or let every gift start this rule.">Gift</label><select class="select" id="trigger-gift"><option>Any gift</option><option>Rose</option><option>Lion</option><option>TikTok Universe</option></select></div>
+                <div class="field gift-field">
+                  <label data-tip="Match one gift, or let every gift start this rule.">Gift</label>
+                  <button class="gift-picker" id="gift-picker" type="button" aria-haspopup="listbox" aria-expanded="false">
+                    <span class="gift-picker-icon"><svg class="icon icon-sm"><use href="#i-gift"/></svg></span>
+                    <span class="gift-picker-copy">
+                      <span class="gift-picker-name" id="gift-picker-name">Any gift</span>
+                      <span class="gift-picker-meta" id="gift-picker-meta">Every gift</span>
+                    </span>
+                    <svg class="icon icon-sm gift-picker-chevron"><use href="#i-chevron"/></svg>
+                  </button>
+                  <input type="hidden" id="trigger-gift" value="Any gift">
+                  <input type="hidden" id="trigger-gift-id" value="0">
+                  <div class="gift-pop" id="gift-pop" hidden>
+                    <div class="gift-pop-head">
+                      <input class="input" id="gift-search" placeholder="Search gifts by name or ID" autocomplete="off">
+                    </div>
+                    <div class="gift-list" id="gift-list" role="listbox"></div>
+                  </div>
+                </div>
                 <div class="field"><label data-tip="Filter by the coin value of a single gift.">Value</label><select class="select" id="trigger-gift-value"><option>Any value</option><option>At least 99 coins</option><option>At least 999 coins</option><option>At least 9,999 coins</option></select></div>
               </div>
             </div>
