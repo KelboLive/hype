@@ -68,6 +68,7 @@ $stagedUi = Join-Path $root "target\$profile\ui-preview"
 $required = @(
     "fonts\inter-latin.woff2",
     "fonts\space-grotesk-latin.woff2",
+    "fonts\bricolage-latin.woff2",
     "gifts\lion.png",
     "sounds\casino_cardFan1.ogg",
     "index.html",

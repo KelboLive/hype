@@ -59,6 +59,9 @@
   }
   .standalone-widget.alert-only .w-title { display: none; }
   .alert-live {
+    --alert-accent: #5eead4;
+    --alert-accent-2: #22d3ee;
+    position: relative;
     width: 100%;
     display: flex;
     align-items: center;
@@ -66,14 +69,45 @@
     padding: 4.4cqw 5cqw;
     border-radius: 4.6cqw;
     border: 1px solid rgba(94, 234, 212, 0.45);
+    border-color: color-mix(in srgb, var(--alert-accent) 55%, transparent);
     background: rgba(8, 12, 20, 0.92);
-    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6), 0 0 30px rgba(94, 234, 212, 0.18);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6), 0 0 34px -12px var(--alert-accent);
+    overflow: hidden;
     opacity: 0;
     transform: translateY(-3cqw) scale(0.95);
     transition: opacity 0.3s, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   }
+  .alert-live.gift { --alert-accent: #fbbf24; --alert-accent-2: #fb7185; }
+  .alert-live.follow { --alert-accent: #a78bfa; --alert-accent-2: #22d3ee; }
+  .alert-live.chat { --alert-accent: #38bdf8; --alert-accent-2: #5eead4; }
+  .alert-live.like { --alert-accent: #fb7185; --alert-accent-2: #f472b6; }
+  .alert-live.share { --alert-accent: #34d399; --alert-accent-2: #22d3ee; }
   .alert-live.show { opacity: 1; transform: none; }
-  .alert-live.spotlight { border-color: rgba(251, 191, 36, 0.6); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65), 0 0 44px rgba(251, 191, 36, 0.25); }
+  .alert-live::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1.2cqw;
+    background: linear-gradient(90deg, var(--alert-accent), var(--alert-accent-2));
+    transform-origin: left;
+    opacity: 0;
+  }
+  .alert-live.show::after {
+    opacity: 1;
+    animation: alertDrain var(--alert-duration, 4s) linear forwards;
+  }
+  @keyframes alertDrain {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+  }
+  .alert-live.spotlight {
+    --alert-accent: #fbbf24;
+    --alert-accent-2: #fb7185;
+    border-color: rgba(251, 191, 36, 0.6);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65), 0 0 44px rgba(251, 191, 36, 0.25);
+  }
   .alert-live .badge {
     width: 12cqw;
     height: 12cqw;
@@ -81,9 +115,11 @@
     border-radius: 3.2cqw;
     display: grid;
     place-items: center;
-    background: var(--accent-grad);
+    background: linear-gradient(135deg, var(--alert-accent), var(--alert-accent-2));
     color: #04120f;
-    font: 700 5.4cqw "Space Grotesk", sans-serif;
+    font: 700 5.4cqw var(--display);
+    box-shadow: 0 0 26px -12px var(--alert-accent);
+    overflow: hidden;
   }
   .alert-live .badge svg { width: 7cqw; height: 7cqw; }
   .alert-live .badge img { width: 100%; height: 100%; object-fit: contain; }
@@ -93,11 +129,12 @@
     font-size: 3cqw;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: #5eead4;
+    color: var(--alert-accent);
     margin-bottom: 1cqw;
   }
   .alert-live .headline {
-    font: 600 5.8cqw/1.15 "Space Grotesk", sans-serif;
+    font: 700 6cqw/1.1 var(--display);
+    letter-spacing: -0.03em;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -182,12 +219,33 @@
     node.appendChild(image);
   }
 
+  const NAME_COLORS = ["#7dd3fc", "#5eead4", "#c4b5fd", "#fda4af", "#fcd34d", "#86efac", "#f0abfc"];
+  function nameColor(name) {
+    let hash = 0;
+    const value = String(name || "");
+    for (let index = 0; index < value.length; index++) hash = (hash * 31 + value.charCodeAt(index)) >>> 0;
+    return NAME_COLORS[hash % NAME_COLORS.length];
+  }
+
+  const WIDGET_ICONS = {
+    "goal-bar": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+    "chat-box": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.6-.7L3 21l1.8-5.4A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></svg>',
+    "gift-feed": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>',
+    "top-gifter": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l4.5 3.5L12 4l4.5 6.5L21 7l-2 11H5L3 7z"/></svg>',
+    "top-liker": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21.2l8.8-8.8a5.5 5.5 0 0 0 0-7.8z"/></svg>',
+    "viewer-count": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
+  };
+
   function formatNumber(value) {
     return Number(value || 0).toLocaleString("en-US");
   }
 
   function base(title) {
-    widget.innerHTML = (title ? '<div class="w-title">' + title + '</div>' : "") + '<div class="w-body"></div>';
+    const icon = WIDGET_ICONS[type];
+    const heading = title
+      ? '<div class="w-title">' + (icon ? '<span class="w-title-icon">' + icon + '</span>' : "") + '<span class="w-title-copy">' + title + '</span></div>'
+      : "";
+    widget.innerHTML = heading + '<div class="w-body"></div>';
     widget.classList.toggle("alert-only", type === "alert-area");
     return widget.querySelector(".w-body");
   }
@@ -217,7 +275,9 @@
       const rows = [...body.querySelectorAll(".chat-line")];
       state.chats.slice(-4).forEach((item, index) => {
         paintAvatar(rows[index].querySelector(".chat-avatar"), item.name, item.avatar);
-        rows[index].querySelector("b").textContent = item.name;
+        const author = rows[index].querySelector("b");
+        author.textContent = item.name;
+        author.style.color = nameColor(item.name);
         rows[index].querySelector("span:last-child").textContent = item.text;
       });
     } else if (type === "gift-feed") {
@@ -261,7 +321,8 @@
       body.querySelector(".w-amount").textContent = amount;
       widget.classList.toggle("is-empty", !best);
     } else if (type === "viewer-count") {
-      body.innerHTML = '<div class="w-line"><span>' + formatNumber(state.viewers) + '</span></div>';
+      body.innerHTML = '<div class="viewer-line"><span class="viewer-value"></span><span class="viewer-label">watching</span></div>';
+      body.querySelector(".viewer-value").textContent = formatNumber(state.viewers);
       widget.classList.toggle("is-empty", state.viewers === 0);
     } else if (type === "effects") {
       body.innerHTML = '<div class="w-sub">' + (state.gifts.length ? "Gift burst ready" : "Waiting for a gift") + '</div>';
@@ -324,8 +385,10 @@
 
   function showAlert(config, event) {
     const copy = alertCopy(event || {});
+    const duration = Math.max(1, Number(config && config.duration) || 4);
     const card = document.createElement("div");
-    card.className = "alert-live" + (config && config.layout === "Spotlight" ? " spotlight" : "");
+    card.className = "alert-live" + (event && event.type ? " " + event.type : "") + (config && config.layout === "Spotlight" ? " spotlight" : "");
+    card.style.setProperty("--alert-duration", duration + "s");
     card.innerHTML = '<div class="badge">' + copy.icon + '</div><div class="copy"><div class="kicker"></div><div class="headline"></div><div class="detail"></div></div>';
     const badge = card.querySelector(".badge");
     const giftArt = config && config.useGiftArt === false ? "" : (event && event.giftImage) || "";
@@ -348,7 +411,6 @@
     void card.offsetWidth;
     card.classList.add("show");
     clearTimeout(alertTimer);
-    const duration = Math.max(1, Number(config && config.duration) || 4);
     alertTimer = setTimeout(() => card.classList.remove("show"), duration * 1000);
   }
 

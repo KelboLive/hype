@@ -19,8 +19,10 @@ Hype is MIT-licensed. These components keep their own licenses.
   https://github.com/rsms/inter
 - **Space Grotesk** — SIL Open Font License 1.1
   https://github.com/floriankarsten/space-grotesk
+- **Bricolage Grotesque** — SIL Open Font License 1.1
+  https://github.com/google/fonts/tree/main/ofl/bricolagegrotesque
 
-The full OFL text is in `ui-preview/fonts/OFL.txt`.
+The full OFL texts are in `ui-preview/fonts/OFL.txt` and `ui-preview/fonts/bricolage-OFL.txt`.
 
 ## Sounds
 
