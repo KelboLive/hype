@@ -2314,7 +2314,7 @@ function fillDeviceSelect(select, firstOptions, includeDevices = true) {
 function syncAudioSelects() {
   fillDeviceSelect(goxlrAlerts, [["Same as this PC", "default"]]);
   fillDeviceSelect(goxlrTts, [
-    ["Same as alert fallback", "same-as-alerts"],
+    ["Same as fallback output", "same-as-alerts"],
     ["Default Windows output", "default"]
   ]);
   fillDeviceSelect(goxlrVoice, [["Windows default", ""]], false);
@@ -2324,7 +2324,7 @@ function syncAudioSelects() {
     fillDeviceSelect(actionFader, [
       ["Use TTS default", "settings"],
       ["Default Windows output", "default"],
-      ["Same as alert fallback", "same-as-alerts"]
+      ["Same as fallback output", "same-as-alerts"]
     ]);
   }
 }
@@ -2423,7 +2423,7 @@ document.getElementById("goxlr-tts-test").addEventListener("click", event => {
   select.addEventListener("change", () => {
     saveAudioSettings();
     if (select === goxlrTts) {
-      toast(select.value === "same-as-alerts" ? "TTS follows the alert fallback" : select.value === "default" ? "TTS uses the default Windows output" : "TTS will play on " + select.value);
+      toast(select.value === "same-as-alerts" ? "TTS follows the fallback output" : select.value === "default" ? "TTS uses the default Windows output" : "TTS will play on " + select.value);
     }
   });
 });

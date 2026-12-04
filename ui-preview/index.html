@@ -451,7 +451,7 @@
                       <select class="select" id="tts-fader">
                         <option value="settings">Use TTS default</option>
                         <option value="default">Default Windows output</option>
-                        <option value="same-as-alerts">Same as alert fallback</option>
+                        <option value="same-as-alerts">Same as fallback output</option>
                       </select>
                     </div>
                   </div>
@@ -1084,10 +1084,10 @@
           <p class="muted">Route engine TTS to a GoXLR fader. The physical fader then controls the level.</p>
           <div class="fields">
             <div class="grid-2">
-              <div class="field"><label>TTS fader</label><select class="select" id="goxlr-tts"><option value="same-as-alerts">Same as alert fallback</option><option value="default">Default Windows output</option></select></div>
+              <div class="field"><label>TTS fader</label><select class="select" id="goxlr-tts"><option value="same-as-alerts">Same as fallback output</option><option value="default">Default Windows output</option></select></div>
               <div class="field"><label>TTS voice</label><select class="select" id="goxlr-voice"><option value="">Windows default</option></select></div>
             </div>
-            <div class="field"><label>Alert fallback fader</label><select class="select" id="goxlr-alerts"><option value="default">Same as this PC</option></select></div>
+            <div class="field"><label>Fallback output</label><select class="select" id="goxlr-alerts"><option value="default">Same as this PC</option></select></div>
             <label class="check" style="opacity:.6"><input type="checkbox" id="goxlr-duck" disabled>Duck the fader while TTS speaks</label>
             <div class="field" id="goxlr-duck-row" hidden>
               <label style="display:flex;justify-content:space-between;gap:12px">Duck to <b id="goxlr-duck-value">40%</b></label>
@@ -1107,7 +1107,7 @@
                 </div>
               </div>
             </div>
-            <p class="item-sub" style="margin:0" id="goxlr-audio-note">TTS routing works with the official GoXLR app. Ducking and fader automation need GoXLR Utility.</p>
+            <p class="item-sub" style="margin:0" id="goxlr-audio-note">TTS routing works with the official GoXLR app. Alert sounds still play through OBS; this fallback is used by TTS.</p>
           </div>
           <div class="row"><button class="btn" id="goxlr-detect">Refresh devices</button><button class="btn btn-primary" id="goxlr-tts-test">Test TTS</button></div>
         </div>
