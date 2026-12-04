@@ -1,0 +1,11 @@
+{
+    "version":  "0.1.4",
+    "notes":  "First public Hype release. Headless engine, live overlays, rules, resizable widgets and signed auto-updates.",
+    "pub_date":  "2026-12-04T20:44:16Z",
+    "platforms":  {
+                      "windows-x86_64":  {
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZU55VFJ5dVgvRDVITlhUOTRMRWp6WldqbktESGRHVFlNSFhHOWNjU01yZG5Ob3ZSRW9SYkQyK0p4NU5JU3Q1ak1sUnhKUWpyUmZrY2UxRy9IRlBVdVFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDE2OTgxCWZpbGU6SHlwZV8wLjEuNF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4xLjQKLzEzWHU2bkJNTVczTVVTK0crL0k4ZEhTaFladVJ6ZXE2OVpWcHlLbml2NzM2T3B6SGladGl4SDlGRUxvdUxRQ2dDK0QwWEF1R2dyVWxCaDlOb2g4RGc9PQo=",
+                                             "url":  "https://github.com/KelboLive/hype/releases/download/v0.1.4/Hype_0.1.4_x64-setup.exe"
+                                         }
+                  }
+}
