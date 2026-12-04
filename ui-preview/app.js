@@ -713,8 +713,13 @@ function applyActionConfig(type, config) {
     const fader = document.getElementById("tts-fader");
     if (fader) {
       const wanted = config.fader || "settings";
-      const match = [...fader.options].find(option => option.value === wanted);
-      fader.value = match ? wanted : "settings";
+      if (![...fader.options].some(option => option.value === wanted)) {
+        const pending = document.createElement("option");
+        pending.value = wanted;
+        pending.textContent = wanted;
+        fader.appendChild(pending);
+      }
+      fader.value = wanted;
     }
   }
 
@@ -2351,6 +2356,7 @@ async function loadAudioSettings(showToast = false) {
       goxlrNote.textContent = "No GoXLR outputs found. Connect the GoXLR, or choose another Windows output. Ducking and fader automation need GoXLR Utility.";
     }
     if (showToast) toast(goxlrCount ? goxlrCount + " GoXLR outputs found" : "Audio devices refreshed");
+    if (typeof fillAlertVoice === "function") fillAlertVoice();
   } catch (error) {
     goxlrStatus.textContent = "Engine offline";
     goxlrStatus.classList.add("off");
@@ -2719,8 +2725,22 @@ function fillAlertVoice() {
   if (!select) return;
   const current = select.value;
   const fallback = (document.getElementById("voice-gifts") || {}).value || "Amy";
-  select.innerHTML = '<option>Use event default (' + fallback + ')</option>' + voiceNames().map(name => "<option>" + name + "</option>").join("");
-  if ([...select.options].some(option => option.textContent === current)) select.value = current;
+  select.innerHTML = "";
+  select.appendChild(option("Use event default (" + fallback + ")", "Use event default (" + fallback + ")"));
+  voiceNames().forEach(name => select.appendChild(option(name, name)));
+  if (ttsVoices.length) {
+    const group = document.createElement("optgroup");
+    group.label = "Windows voices";
+    const existing = new Set([...select.options].map(item => item.value));
+    ttsVoices.forEach(name => {
+      if (!existing.has(name)) {
+        group.appendChild(option(name, name));
+        existing.add(name);
+      }
+    });
+    if (group.children.length) select.appendChild(group);
+  }
+  if ([...select.options].some(item => item.value === current)) select.value = current;
 }
 
 function fillVoiceSelects(preserve = true) {

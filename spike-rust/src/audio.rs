@@ -53,21 +53,24 @@ pub struct OutputDevice {
     pub is_goxlr: bool,
 }
 
+fn device_name(device: &rodio::Device) -> String {
+    device
+        .description()
+        .map(|description| description.name().to_string())
+        .unwrap_or_else(|_| device.to_string())
+}
+
 pub fn output_devices() -> Result<Vec<OutputDevice>, String> {
     use rodio::cpal::traits::HostTrait;
 
     let host = rodio::cpal::default_host();
     let default_name = host
         .default_output_device()
-        .and_then(|device| device.description().ok())
-        .map(|description| description.name().to_string());
+        .map(|device| device_name(&device));
     let mut devices = Vec::new();
 
     for device in host.output_devices().map_err(|error| error.to_string())? {
-        let Ok(description) = device.description() else {
-            continue;
-        };
-        let name = description.name().to_string();
+        let name = device_name(&device);
         let lowered = name.to_ascii_lowercase();
         devices.push(OutputDevice {
             is_default: default_name.as_deref() == Some(name.as_str()),
@@ -234,18 +237,15 @@ pub fn resolve_device_name(settings: &AudioSettings, requested: &str) -> String 
     }
 }
 
-pub fn play_wav_on_device(path: &Path, device_name: &str) -> Result<(), String> {
+pub fn play_wav_on_device(path: &Path, requested_device: &str) -> Result<(), String> {
     use rodio::cpal::traits::HostTrait;
 
     let host = rodio::cpal::default_host();
     let mut selected = None;
-    if device_name != DEVICE_DEFAULT && !device_name.trim().is_empty() {
+    if requested_device != DEVICE_DEFAULT && !requested_device.trim().is_empty() {
         if let Ok(devices) = host.output_devices() {
             for device in devices {
-                let matches = device
-                    .description()
-                    .map(|description| description.name().eq_ignore_ascii_case(device_name))
-                    .unwrap_or(false);
+                let matches = device_name(&device).eq_ignore_ascii_case(requested_device);
                 if matches {
                     selected = Some(device);
                     break;
