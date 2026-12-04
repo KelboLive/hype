@@ -1,4 +1,5 @@
 pub mod audio;
+mod piper;
 
 use axum::{
     extract::{
@@ -53,6 +54,8 @@ pub struct Config {
     pub layout_path: PathBuf,
     pub sounds_dir: PathBuf,
     pub audio_path: PathBuf,
+    pub voices_dir: PathBuf,
+    pub piper_dir: PathBuf,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -336,6 +339,8 @@ struct AppState {
     sounds: Mutex<Vec<Value>>,
     audio_path: PathBuf,
     audio: Mutex<AudioSettings>,
+    voices_dir: PathBuf,
+    piper_dir: PathBuf,
     tts_lock: Mutex<()>,
     cooldowns: Mutex<HashMap<String, Instant>>,
     followers: Mutex<HashSet<String>>,
@@ -386,6 +391,8 @@ impl AppState {
             sounds: Mutex::new(sounds),
             audio_path: config.audio_path.clone(),
             audio: Mutex::new(audio),
+            voices_dir: config.voices_dir.clone(),
+            piper_dir: config.piper_dir.clone(),
             tts_lock: Mutex::new(()),
             cooldowns: Mutex::new(HashMap::new()),
             followers: Mutex::new(HashSet::new()),
@@ -901,16 +908,38 @@ impl AppState {
             uuid::Uuid::new_v4().simple()
         ));
 
-        let result = audio::synthesize_to_wav(
-            &text,
-            &voice,
-            settings.tts_rate,
-            settings.tts_volume,
-            &path,
-        )
-        .and_then(|_| audio::play_wav_on_device(&path, &device));
+        let result = self
+            .synthesize_voice(&text, &voice, settings.tts_rate, &path)
+            .and_then(|_| audio::play_wav_on_device(&path, &device, settings.tts_volume));
         let _ = std::fs::remove_file(&path);
         result
+    }
+
+    fn synthesize_voice(
+        &self,
+        text: &str,
+        voice: &str,
+        rate: i32,
+        path: &Path,
+    ) -> Result<(), String> {
+        if let Some(id) = voice.trim().strip_prefix("piper:") {
+            let requested = format!("piper:{id}");
+            match piper::synthesize(
+                text,
+                &requested,
+                rate,
+                &self.piper_dir,
+                &self.voices_dir,
+                path,
+            ) {
+                Ok(()) => return Ok(()),
+                Err(error) => {
+                    eprintln!("[tts] {error}; falling back to Windows voices");
+                }
+            }
+        }
+        let sapi = voice.trim().strip_prefix("sapi:").unwrap_or(voice.trim());
+        audio::synthesize_sapi_to_wav(text, sapi, rate, 100, path)
     }
 
     fn sample_event(&self, kind: &str) -> Value {
@@ -1763,6 +1792,130 @@ async fn api_sound_file(
     }
 }
 
+async fn api_voices(State(state): State<Arc<AppState>>) -> Response {
+    let sapi = tokio::task::spawn_blocking(audio::installed_voice_names)
+        .await
+        .unwrap_or_else(|error| Err(error.to_string()));
+    let mut voices = Vec::new();
+    if let Ok(names) = &sapi {
+        for name in names {
+            voices.push(json!({
+                "id": format!("sapi:{name}"),
+                "name": name,
+                "engine": "sapi",
+                "language": "Windows",
+                "gender": "",
+                "quality": "System",
+                "sizeMb": 0,
+                "license": "Windows",
+                "installed": true
+            }));
+        }
+    }
+    for voice in piper::catalog(&state.voices_dir) {
+        if let Ok(value) = serde_json::to_value(voice) {
+            voices.push(value);
+        }
+    }
+
+    Json(json!({
+        "ok": true,
+        "piperRuntime": piper::runtime_ready(&state.piper_dir),
+        "voices": voices,
+        "sapiError": sapi.err()
+    }))
+    .into_response()
+}
+
+async fn api_voices_install(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<Value>,
+) -> Response {
+    let id = body
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    if !id.starts_with("piper:") {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "Only Piper voices can be installed automatically" })),
+        )
+            .into_response();
+    }
+    if !piper::catalog(&state.voices_dir)
+        .iter()
+        .any(|voice| voice.id == id)
+    {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "ok": false, "error": "Unknown voice" })),
+        )
+            .into_response();
+    }
+
+    let state_for_task = state.clone();
+    tokio::task::spawn_blocking(move || {
+        state_for_task.broadcast_all(&json!({
+            "type": "voice-status",
+            "id": id,
+            "phase": "runtime",
+            "message": "Preparing the Piper runtime"
+        }));
+        if let Err(error) = piper::install_runtime(&state_for_task.piper_dir) {
+            state_for_task.broadcast_all(&json!({
+                "type": "voice-status",
+                "id": id,
+                "phase": "error",
+                "error": error
+            }));
+            return;
+        }
+        state_for_task.broadcast_all(&json!({
+            "type": "voice-status",
+            "id": id,
+            "phase": "downloading",
+            "message": "Downloading the voice"
+        }));
+        if let Err(error) = piper::install_voice(&id, &state_for_task.voices_dir) {
+            state_for_task.broadcast_all(&json!({
+                "type": "voice-status",
+                "id": id,
+                "phase": "error",
+                "error": error
+            }));
+            return;
+        }
+        state_for_task.broadcast_all(&json!({
+            "type": "voice-status",
+            "id": id,
+            "phase": "installed",
+            "message": "Voice installed"
+        }));
+    });
+
+    Json(json!({ "ok": true, "queued": true })).into_response()
+}
+
+async fn api_voices_remove(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<Value>,
+) -> Response {
+    let id = body
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    match piper::remove_voice(&id, &state.voices_dir) {
+        Ok(()) => Json(json!({ "ok": true, "removed": id })).into_response(),
+        Err(error) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": error })),
+        )
+            .into_response(),
+    }
+}
+
 async fn api_audio(State(state): State<Arc<AppState>>) -> Response {
     let settings = state.audio.lock().unwrap().clone();
     let devices = tokio::task::spawn_blocking(audio::output_devices)
@@ -1851,8 +2004,9 @@ async fn api_tts_test(
             "hype-tts-test-{}.wav",
             uuid::Uuid::new_v4().simple()
         ));
-        let result = audio::synthesize_to_wav(&text, &voice, rate, volume, &path)
-            .and_then(|_| audio::play_wav_on_device(&path, &device_for_task));
+        let result = state_for_task
+            .synthesize_voice(&text, &voice, rate, &path)
+            .and_then(|_| audio::play_wav_on_device(&path, &device_for_task, volume));
         let _ = std::fs::remove_file(&path);
         if let Err(error) = &result {
             eprintln!("[tts] {error}");
@@ -2127,6 +2281,9 @@ pub async fn run(config: Config, listener: std::net::TcpListener) -> anyhow::Res
         .route("/media/sounds/{file}", get(api_sound_file))
         .route("/api/audio", get(api_audio).put(api_audio_put))
         .route("/api/tts/test", post(api_tts_test))
+        .route("/api/voices", get(api_voices))
+        .route("/api/voices/install", post(api_voices_install))
+        .route("/api/voices/remove", post(api_voices_remove))
         .layer(DefaultBodyLimit::max(SOUND_MAX_BYTES + 1024 * 1024))
         .fallback(static_handler)
         .with_state(state);

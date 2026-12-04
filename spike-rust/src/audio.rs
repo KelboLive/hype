@@ -109,7 +109,7 @@ $synth.Dispose()
     Ok(names)
 }
 
-pub fn synthesize_to_wav(
+pub fn synthesize_sapi_to_wav(
     text: &str,
     requested_voice: &str,
     rate: i32,
@@ -237,7 +237,7 @@ pub fn resolve_device_name(settings: &AudioSettings, requested: &str) -> String 
     }
 }
 
-pub fn play_wav_on_device(path: &Path, requested_device: &str) -> Result<(), String> {
+pub fn play_wav_on_device(path: &Path, requested_device: &str, volume: u32) -> Result<(), String> {
     use rodio::cpal::traits::HostTrait;
 
     let host = rodio::cpal::default_host();
@@ -263,6 +263,7 @@ pub fn play_wav_on_device(path: &Path, requested_device: &str) -> Result<(), Str
         .map_err(|error| error.to_string())?;
     sink.log_on_drop(false);
     let player = rodio::Player::connect_new(sink.mixer());
+    player.set_volume((volume.min(100) as f32 / 100.0).clamp(0.0, 1.0));
     let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
     let source = rodio::Decoder::try_from(file).map_err(|error| error.to_string())?;
     player.append(source);

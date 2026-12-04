@@ -2569,3 +2569,55 @@ h3 { font-weight: 600; letter-spacing: -0.01em; }
 @media (prefers-reduced-motion: reduce) {
   .widget .fill::after { animation: none !important; }
 }
+
+/* Local voice packs */
+.voice-pack-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+.voice-pack {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 11px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-2);
+  transition: border-color 0.2s, background 0.2s;
+}
+.voice-pack:hover { border-color: var(--border-strong); background: var(--panel-3); }
+.voice-pack.installed {
+  border-color: rgba(94, 234, 212, 0.22);
+  background: linear-gradient(90deg, rgba(45, 212, 191, 0.09), rgba(139, 92, 246, 0.035));
+}
+.voice-pack .vp-engine {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 700 9px "Space Grotesk", sans-serif;
+  letter-spacing: 0.08em;
+}
+.voice-pack .vp-copy { flex: 1; min-width: 0; }
+.voice-pack .vp-name {
+  font: 650 13px "Bricolage Grotesque", sans-serif;
+  letter-spacing: -0.015em;
+}
+.voice-pack .vp-meta {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--text-2);
+}
+.voice-pack .vp-size {
+  color: var(--text-3);
+  white-space: nowrap;
+  font-size: 10.5px;
+}
+.voice-pack .btn { flex: none; }
+.voice-pack.installing { opacity: 0.7; }

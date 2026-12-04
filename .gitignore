@@ -21,6 +21,8 @@ layout.json
 audio.json
 **/audio.json
 /spike-rust/sounds/
+/spike-rust/piper/
+/spike-rust/voices/
 
 # Logs, PID files and build logs
 *.log

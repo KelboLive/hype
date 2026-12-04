@@ -665,7 +665,7 @@
               <button class="lab-chip" type="button" data-lab="Heart"><span class="lab-dot kokoro"></span><b>Heart</b><small>Kokoro · HQ</small></button>
               <button class="lab-chip" type="button" data-lab="Your voice"><span class="lab-dot clone"></span><b>Your voice</b><small>Your recording</small></button>
             </div>
-            <p class="muted" style="margin:10px 0 0;font-size:11.5px">Prototype samples play through the browser's local voices. The packaged app renders the same lines with the real Piper and Kokoro models.</p>
+            <p class="muted" style="margin:10px 0 0;font-size:11.5px">Prototype samples play through the browser's local voices. The packaged app can download the real Piper voices and route them to your GoXLR fader.</p>
           </div>
 
           <div class="card">
@@ -1110,6 +1110,13 @@
             <p class="item-sub" style="margin:0" id="goxlr-audio-note">TTS routing works with the official GoXLR app. Alert sounds still play through OBS; this fallback is used by TTS.</p>
           </div>
           <div class="row"><button class="btn" id="goxlr-detect">Refresh devices</button><button class="btn btn-primary" id="goxlr-tts-test">Test TTS</button></div>
+        </div>
+
+        <div class="card int">
+          <div class="card-head"><div class="int-title"><span class="int-icon feed">VO</span><h2>Local voices</h2></div><span class="pill off" id="local-voices-status">Checking…</span></div>
+          <p class="muted">Download offline neural voices once, then use them in TTS rules and route them to any GoXLR fader.</p>
+          <div class="voice-pack-list" id="voice-pack-list"></div>
+          <p class="item-sub" style="margin:12px 0 0">Piper runs on CPU. Voice packs are stored in app data; nothing is added to the installer.</p>
         </div>
 
         <div class="card int">

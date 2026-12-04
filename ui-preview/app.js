@@ -698,14 +698,23 @@ function applyActionConfig(type, config) {
     const voice = document.getElementById("alert-voice");
     if (voice) {
       if (config.voice) {
-        const match = [...voice.options].find(option => option.value === config.voice);
-        voice.value = match ? config.voice : voice.options[0]?.value || "";
+        const wanted = config.voice;
+        if (![...voice.options].some(option => option.value === wanted)) {
+          const pending = document.createElement("option");
+          pending.value = wanted;
+          pending.textContent = wanted;
+          voice.appendChild(pending);
+        }
+        voice.value = wanted;
       } else {
         voice.selectedIndex = 0;
       }
       const summary = document.getElementById("sum-tts");
       if (summary) {
-        summary.textContent = voice.value.startsWith("Use event default") ? "Event default voice" : voice.value;
+        const selected = voice.options[voice.selectedIndex];
+        summary.textContent = selected && !selected.value.startsWith("Use event default")
+          ? selected.textContent
+          : "Event default voice";
       }
     }
     const template = document.getElementById("tts-template");
@@ -2282,6 +2291,9 @@ const goxlrVoice = document.getElementById("goxlr-voice");
 const goxlrNote = document.getElementById("goxlr-audio-note");
 let audioDevices = [];
 let ttsVoices = [];
+let localVoices = [];
+let piperReady = false;
+let installingVoices = new Set();
 let audioSettings = {
   alertsDevice: "default",
   ttsDevice: "same-as-alerts",
@@ -2319,6 +2331,9 @@ function syncAudioSelects() {
   ]);
   fillDeviceSelect(goxlrVoice, [["Windows default", ""]], false);
   ttsVoices.forEach(name => goxlrVoice.appendChild(option(name, name)));
+  localVoices.filter(voice => voice.installed && voice.engine === "piper").forEach(voice => {
+    goxlrVoice.appendChild(option("Piper — " + voice.name, voice.id));
+  });
   const actionFader = document.getElementById("tts-fader");
   if (actionFader) {
     fillDeviceSelect(actionFader, [
@@ -2332,7 +2347,16 @@ function syncAudioSelects() {
 function applyAudioSettings() {
   if (goxlrAlerts) goxlrAlerts.value = audioSettings.alertsDevice || "default";
   if (goxlrTts) goxlrTts.value = audioSettings.ttsDevice || "same-as-alerts";
-  if (goxlrVoice) goxlrVoice.value = audioSettings.ttsVoice || "";
+  if (goxlrVoice) {
+    const wanted = audioSettings.ttsVoice || "";
+    if (![...goxlrVoice.options].some(option => option.value === wanted)) {
+      const pending = document.createElement("option");
+      pending.value = wanted;
+      pending.textContent = wanted || "Windows default";
+      goxlrVoice.appendChild(pending);
+    }
+    goxlrVoice.value = wanted;
+  }
 }
 
 async function loadAudioSettings(showToast = false) {
@@ -2383,6 +2407,159 @@ async function saveAudioSettings() {
   }
 }
 
+function renderLocalVoiceStatus() {
+  const status = document.getElementById("local-voices-status");
+  if (!status) return;
+  const installed = localVoices.filter(voice => voice.engine === "piper" && voice.installed).length;
+  status.classList.remove("off");
+  if (piperReady) {
+    status.textContent = installed ? installed + " installed" : "Piper ready";
+  } else if (installed) {
+    status.textContent = "Runtime missing";
+    status.classList.add("off");
+  } else {
+    status.textContent = "Not installed";
+    status.classList.add("off");
+  }
+}
+
+function renderLocalVoiceList() {
+  const list = document.getElementById("voice-pack-list");
+  if (!list) return;
+  const packs = localVoices.filter(voice => voice.engine === "piper");
+  list.innerHTML = "";
+  if (!packs.length) {
+    const empty = document.createElement("p");
+    empty.className = "item-sub";
+    empty.textContent = "No local voice packs available.";
+    list.appendChild(empty);
+    return;
+  }
+  packs.forEach(voice => {
+    const row = document.createElement("div");
+    const installing = installingVoices.has(voice.id);
+    row.className = "voice-pack" + (voice.installed ? " installed" : "") + (installing ? " installing" : "");
+    row.title = voice.license || "";
+
+    const badge = document.createElement("span");
+    badge.className = "vp-engine";
+    badge.textContent = "PI";
+
+    const copy = document.createElement("div");
+    copy.className = "vp-copy";
+    const name = document.createElement("div");
+    name.className = "vp-name";
+    name.textContent = voice.name;
+    const meta = document.createElement("div");
+    meta.className = "vp-meta";
+    meta.textContent = [voice.language, voice.gender, voice.quality].filter(Boolean).join(" · ");
+    copy.append(name, meta);
+
+    const size = document.createElement("span");
+    size.className = "vp-size";
+    size.textContent = voice.sizeMb ? voice.sizeMb + " MB" : "";
+
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "btn sm";
+    if (installing) {
+      action.textContent = "Installing…";
+      action.disabled = true;
+    } else if (voice.installed) {
+      action.textContent = "Remove";
+      action.addEventListener("click", event => {
+        event.preventDefault();
+        removeVoicePack(voice.id);
+      });
+    } else {
+      action.textContent = "Install";
+      action.addEventListener("click", event => {
+        event.preventDefault();
+        installVoicePack(voice.id);
+      });
+    }
+
+    row.append(badge, copy, size, action);
+    list.appendChild(row);
+  });
+}
+
+async function loadVoices(showToast = false) {
+  try {
+    const response = await fetch("/api/voices", { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const data = await response.json();
+    localVoices = Array.isArray(data.voices) ? data.voices : [];
+    piperReady = !!data.piperRuntime;
+    renderLocalVoiceStatus();
+    renderLocalVoiceList();
+    syncAudioSelects();
+    applyAudioSettings();
+    if (typeof fillAlertVoice === "function") fillAlertVoice();
+    if (showToast) toast(piperReady ? "Local voices refreshed" : "Piper is not installed yet");
+  } catch (error) {
+    localVoices = [];
+    piperReady = false;
+    renderLocalVoiceStatus();
+    renderLocalVoiceList();
+    if (showToast) toast("Could not load local voices");
+  }
+}
+
+async function installVoicePack(id) {
+  if (installingVoices.has(id)) return;
+  installingVoices.add(id);
+  renderLocalVoiceList();
+  try {
+    const response = await fetch("/api/voices/install", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id })
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || !data.ok) {
+      throw new Error((data && data.error) || "HTTP " + response.status);
+    }
+    toast("Downloading voice pack…");
+    const started = Date.now();
+    while (Date.now() - started < 300000 && installingVoices.has(id)) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      await loadVoices(false);
+      const voice = localVoices.find(item => item.id === id);
+      if (voice && voice.installed) break;
+    }
+  } catch (error) {
+    toast("Voice install failed: " + error.message);
+  } finally {
+    installingVoices.delete(id);
+    renderLocalVoiceStatus();
+    renderLocalVoiceList();
+    await loadVoices(false);
+  }
+}
+
+async function removeVoicePack(id) {
+  try {
+    const response = await fetch("/api/voices/remove", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id })
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || !data.ok) {
+      throw new Error((data && data.error) || "HTTP " + response.status);
+    }
+    if (audioSettings.ttsVoice === id) {
+      audioSettings.ttsVoice = "";
+      await saveAudioSettings();
+    }
+    toast("Voice removed");
+    await loadVoices(false);
+  } catch (error) {
+    toast("Could not remove the voice: " + error.message);
+  }
+}
+
 async function testEngineTts(text, fader, voice) {
   try {
     const response = await fetch("/api/tts/test", {
@@ -2429,6 +2606,7 @@ document.getElementById("goxlr-tts-test").addEventListener("click", event => {
 });
 
 loadAudioSettings();
+loadVoices();
 
 document.getElementById("goxlr-duck").addEventListener("change", event => {
   const row = document.getElementById("goxlr-duck-row");
@@ -2736,6 +2914,19 @@ function fillAlertVoice() {
       if (!existing.has(name)) {
         group.appendChild(option(name, name));
         existing.add(name);
+      }
+    });
+    if (group.children.length) select.appendChild(group);
+  }
+  const local = localVoices.filter(voice => voice.installed && voice.engine === "piper");
+  if (local.length) {
+    const group = document.createElement("optgroup");
+    group.label = "Local voices";
+    const existing = new Set([...select.options].map(item => item.value));
+    local.forEach(voice => {
+      if (!existing.has(voice.id)) {
+        group.appendChild(option("Piper — " + voice.name, voice.id));
+        existing.add(voice.id);
       }
     });
     if (group.children.length) select.appendChild(group);
@@ -3676,6 +3867,29 @@ function handleLiveMessage(event) {
 
   if (message.type === "event" && message.event) {
     ingestConsoleEvent(message.event);
+    return;
+  }
+
+  if (message.type === "voice-status") {
+    const id = message.id || "";
+    if (message.phase === "error") {
+      installingVoices.delete(id);
+      toast("Voice install failed: " + (message.error || "unknown error"));
+      renderLocalVoiceList();
+      loadVoices(false);
+    } else if (message.phase === "installed") {
+      installingVoices.delete(id);
+      toast("Voice installed");
+      loadVoices(false);
+    } else {
+      if (id) installingVoices.add(id);
+      const status = document.getElementById("local-voices-status");
+      if (status) {
+        status.textContent = message.message || "Installing…";
+        status.classList.remove("off");
+      }
+      renderLocalVoiceList();
+    }
     return;
   }
 

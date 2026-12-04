@@ -38,6 +38,11 @@ Text-to-speech uses the voices installed in Windows through the local SAPI speec
 engine. Hype does not bundle or redistribute voice models. The selected voice is
 only used on the machine where Hype is running.
 
+Optional Piper voice packs are downloaded on demand into app data. The Piper
+runtime is MIT-licensed (`https://github.com/rhasspy/piper`). Each Piper voice
+model has its own upstream model card and licence; see
+`https://huggingface.co/rhasspy/piper-voices` before redistributing a voice.
+
 ## Gift art and catalog
 
 - **Gift catalog metadata** (gift names, IDs and coin values) is derived from
