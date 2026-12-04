@@ -1,11 +1,11 @@
 {
-    "version":  "0.1.4",
-    "notes":  "First public Hype release. Headless engine, live overlays, rules, resizable widgets and signed auto-updates.",
-    "pub_date":  "2026-12-04T20:44:16Z",
+    "version":  "0.1.5",
+    "notes":  "Hype 0.1.5: searchable gift picker with live thumbnails, per-gift popups and persistent uploaded sounds. Fixes the installed resource layout.",
+    "pub_date":  "2026-12-04T21:17:42Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZU55VFJ5dVgvRDVITlhUOTRMRWp6WldqbktESGRHVFlNSFhHOWNjU01yZG5Ob3ZSRW9SYkQyK0p4NU5JU3Q1ak1sUnhKUWpyUmZrY2UxRy9IRlBVdVFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDE2OTgxCWZpbGU6SHlwZV8wLjEuNF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4xLjQKLzEzWHU2bkJNTVczTVVTK0crL0k4ZEhTaFladVJ6ZXE2OVpWcHlLbml2NzM2T3B6SGladGl4SDlGRUxvdUxRQ2dDK0QwWEF1R2dyVWxCaDlOb2g4RGc9PQo=",
-                                             "url":  "https://github.com/KelboLive/hype/releases/download/v0.1.4/Hype_0.1.4_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUVTaEo0ZWQrRmRmZ1FNTG0rSExIaElCNktjSXZpYWprUVpGMytMSWdOY3J4N1pXVHZ4WmdzNk91bVVoS3RNdnBSVEhoZ3MxNlAxaDRtZ3hvdXJQQVFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDE5MDA1CWZpbGU6SHlwZV8wLjEuNV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4xLjUKQWdaVG5HV1Q0SFphQXBLQ2dJaXNSNWkwbFBBY3g4QVJuZlV0MkFnZGFZMHR6L0s0UG1NTFRlRlgvYXZiMHllT0VQSjJxSjdTeHd6WXpiNW1vRWhHQWc9PQo=",
+                                             "url":  "https://github.com/KelboLive/hype/releases/download/v0.1.5/Hype_0.1.5_x64-setup.exe"
                                          }
                   }
 }
