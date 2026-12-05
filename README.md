@@ -26,12 +26,12 @@ The installer is currently unsigned, so Windows SmartScreen may show a warning o
 - **Live gift art** — the overlay uses the gift image URL from the live event at runtime; no TikTok artwork is bundled or redistributed.
 - **Live overlays** — combined overlay plus per-widget browser sources for chat, gifts, goals, top gifter, top liker and viewer count. Viewer profile pictures are loaded from the live event payload, with an initial-based fallback.
 - **Engine-side text to speech** — Windows voices are synthesized in the Rust engine, not the overlay. Each TTS action can play on the default output, a specific Windows device, or a GoXLR fader. Downloadable Piper voices and the optional Kokoro HQ pack add offline neural voices; the physical GoXLR fader controls the level with the official GoXLR app.
-- **Feature switches** — a dedicated Features page turns off alerts, sounds, TTS, local voices, welcomes, points, overlay extras or event replay. Disabled features stop running and disappear from the rule editor.
+- **Feature switches** — a dedicated Features page turns off alerts, sounds, TTS, local voices, welcomes or event replay. Disabled features stop running and disappear from the rule editor.
 - **Overlay editor** — add, remove, move and scale widgets from any corner. The layout is shared with OBS live.
 - **Sounds** — bundled CC0 library plus uploads and sound packs saved to app data, so they survive restarts and updates.
 - **Event console** — filters, search, pause and replay the last 60 seconds for testing.
-- **Welcome engine** — first chat, returning viewers, per-audience messages and voice previews.
-- **Headless + tray** — closing the dashboard releases WebView2 while the engine and overlays keep running.
+- **Welcome engine** — spoken greetings for new viewers, returning viewers, new followers and first chat, through the same engine voice and GoXLR routing as rules.
+- **Headless + tray** — closing the dashboard releases WebView2 while the engine and overlays keep running. The tray has **Stop speaking** and **Quit**; Quit stops audio before exit.
 - **Signed auto-updates** — checks GitHub Releases, verifies the update signature, installs and relaunches.
 
 <p align="center">
@@ -66,7 +66,7 @@ The dashboard and overlays are served on `http://127.0.0.1:7788/`.
 For separate placement, use each widget's standalone source:
 
 ```text
-http://127.0.0.1:7788/widget.html?type=chat-box&token=7f3a9c
+http://127.0.0.1:7788/widget.html?type=chat-box
 ```
 
 The editor's widget size is the recommended browser-source size. Standalone widgets scale with their OBS source dimensions.
@@ -178,13 +178,13 @@ Keep that key secret and back it up. If it is lost, already-installed copies can
 Publish a release:
 
 ```powershell
-gh release create v0.1.13 `
-  target/release/bundle/nsis/Hype_0.1.13_x64-setup.exe `
-  target/release/bundle/nsis/Hype_0.1.13_x64-setup.exe.sig `
-  --title "Hype 0.1.13" --notes "What changed"
+gh release create v1.0.0 `
+  target/release/bundle/nsis/Hype_1.0.0_x64-setup.exe `
+  target/release/bundle/nsis/Hype_1.0.0_x64-setup.exe.sig `
+  --title "Hype 1.0.0" --notes "What changed"
 
 .\publish-update.ps1 -Notes "What changed" `
-  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v0.1.14
+  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v1.0.0
 ```
 
 Commit `latest.json`. The app reads:
@@ -195,12 +195,12 @@ https://raw.githubusercontent.com/KelboLive/hype/main/latest.json
 
 ## Known limits
 
-- **No chat sending.** The connection is read-only; posting needs an authenticated sender.
-- **TTS depends on the voices available to the browser/WebView2/OBS.** Local Piper voices are planned.
+- **No chat sending.** The connection is read-only; posting needs an authenticated sender. Welcome chat is not part of V1; welcomes are voice-only.
+- **TTS uses the Rust engine.** Windows SAPI is always available; Piper and Kokoro voices download into app data on demand.
 - **Subscriber and VIP sender filters currently pass everyone** because those statuses are not exposed by the read-only event stream.
 - **Windows only** for now.
 - Gift images in `ui-preview/gifts/` are original placeholders.
-- A few dashboard numbers (for example some Home summary cards) are still prototype data.
+- **GoXLR ducking and fader automation** need GoXLR Utility and are not part of V1.
 - `piratetok-live-rs` is pinned to 0.5.0; TikTok protocol changes can break any reverse-engineered client.
 
 ## Third-party

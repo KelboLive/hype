@@ -1,7 +1,25 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use rodio::DeviceTrait;
+
+static PLAYBACK_EPOCH: AtomicU64 = AtomicU64::new(0);
+static ACTIVE_PLAYER: Mutex<Option<Arc<rodio::Player>>> = Mutex::new(None);
+
+pub fn playback_epoch() -> u64 {
+    PLAYBACK_EPOCH.load(Ordering::SeqCst)
+}
+
+/// Stops whatever is currently speaking and prevents queued TTS from starting.
+pub fn stop_playback() {
+    PLAYBACK_EPOCH.fetch_add(1, Ordering::SeqCst);
+    if let Some(player) = ACTIVE_PLAYER.lock().unwrap().take() {
+        player.stop();
+    }
+}
 
 pub const DEVICE_DEFAULT: &str = "default";
 pub const DEVICE_SAME_AS_ALERTS: &str = "same-as-alerts";
@@ -237,8 +255,17 @@ pub fn resolve_device_name(settings: &AudioSettings, requested: &str) -> String 
     }
 }
 
-pub fn play_wav_on_device(path: &Path, requested_device: &str, volume: u32) -> Result<(), String> {
+pub fn play_wav_on_device(
+    path: &Path,
+    requested_device: &str,
+    volume: u32,
+    epoch: u64,
+) -> Result<(), String> {
     use rodio::cpal::traits::HostTrait;
+
+    if playback_epoch() != epoch {
+        return Ok(());
+    }
 
     let host = rodio::cpal::default_host();
     let mut selected = None;
@@ -262,11 +289,28 @@ pub fn play_wav_on_device(path: &Path, requested_device: &str, volume: u32) -> R
         .open_sink_or_fallback()
         .map_err(|error| error.to_string())?;
     sink.log_on_drop(false);
-    let player = rodio::Player::connect_new(sink.mixer());
+    let player = Arc::new(rodio::Player::connect_new(sink.mixer()));
     player.set_volume((volume.min(100) as f32 / 100.0).clamp(0.0, 1.0));
     let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
     let source = rodio::Decoder::try_from(file).map_err(|error| error.to_string())?;
     player.append(source);
-    player.sleep_until_end();
+    *ACTIVE_PLAYER.lock().unwrap() = Some(player.clone());
+
+    while !player.empty() {
+        if playback_epoch() != epoch {
+            player.stop();
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    }
+
+    let mut active = ACTIVE_PLAYER.lock().unwrap();
+    if active
+        .as_ref()
+        .map(|current| Arc::ptr_eq(current, &player))
+        .unwrap_or(false)
+    {
+        *active = None;
+    }
     Ok(())
 }

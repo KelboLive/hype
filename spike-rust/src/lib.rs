@@ -61,14 +61,6 @@ pub struct FeatureFlags {
     #[serde(default = "default_true")]
     pub welcomes: bool,
     #[serde(default = "default_true")]
-    pub gift_jar: bool,
-    #[serde(default = "default_true")]
-    pub like_counter: bool,
-    #[serde(default = "default_true")]
-    pub webcam_borders: bool,
-    #[serde(default = "default_true")]
-    pub points: bool,
-    #[serde(default = "default_true")]
     pub event_replay: bool,
 }
 
@@ -80,10 +72,6 @@ impl Default for FeatureFlags {
             tts: true,
             local_voices: true,
             welcomes: true,
-            gift_jar: true,
-            like_counter: true,
-            webcam_borders: true,
-            points: true,
             event_replay: true,
         }
     }
@@ -494,6 +482,7 @@ impl AppState {
         let status = self.status.lock().unwrap().clone();
         let mut value = serde_json::to_value(status).unwrap_or_else(|_| json!({}));
         value["type"] = json!("status");
+        value["clients"] = json!(self.clients.lock().unwrap().len());
         value
     }
 
@@ -926,8 +915,12 @@ impl AppState {
 
     fn spawn_tts(self: &Arc<Self>, config: Value, event: Value) {
         let state = self.clone();
+        let epoch = audio::playback_epoch();
         tokio::task::spawn_blocking(move || {
             let _guard = state.tts_lock.lock().unwrap();
+            if audio::playback_epoch() != epoch {
+                return;
+            }
             match state.run_tts(&config, &event) {
                 Ok(()) => {
                     state.broadcast_all(&json!({ "type": "tts-status", "ok": true }));
@@ -985,9 +978,10 @@ impl AppState {
             uuid::Uuid::new_v4().simple()
         ));
 
+        let epoch = audio::playback_epoch();
         let result = self
             .synthesize_voice(&text, &voice, settings.tts_rate, &path)
-            .and_then(|_| audio::play_wav_on_device(&path, &device, settings.tts_volume));
+            .and_then(|_| audio::play_wav_on_device(&path, &device, settings.tts_volume, epoch));
         let _ = std::fs::remove_file(&path);
         result
     }
@@ -1640,7 +1634,8 @@ async fn stats_loop(state: Arc<AppState>) {
 async fn api_status(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let status = state.status.lock().unwrap().clone();
     let counts = state.counts.lock().unwrap().clone();
-    Json(json!({ "status": status, "counts": counts }))
+    let clients = state.clients.lock().unwrap().len();
+    Json(json!({ "status": status, "counts": counts, "clients": clients }))
 }
 
 const SOUND_MAX_BYTES: usize = 32 * 1024 * 1024;
@@ -2114,6 +2109,12 @@ async fn api_audio_put(
     }
 }
 
+async fn api_tts_stop(State(state): State<Arc<AppState>>) -> Response {
+    stop_tts();
+    state.broadcast_all(&json!({ "type": "tts-status", "ok": true, "stopped": true }));
+    Json(json!({ "ok": true })).into_response()
+}
+
 async fn api_tts_test(
     State(state): State<Arc<AppState>>,
     Json(body): Json<Value>,
@@ -2164,15 +2165,19 @@ async fn api_tts_test(
 
     let state_for_task = state.clone();
     let device_for_task = device.clone();
+    let epoch = audio::playback_epoch();
     tokio::task::spawn_blocking(move || {
         let _guard = state_for_task.tts_lock.lock().unwrap();
+        if audio::playback_epoch() != epoch {
+            return;
+        }
         let path = std::env::temp_dir().join(format!(
             "hype-tts-test-{}.wav",
             uuid::Uuid::new_v4().simple()
         ));
         let result = state_for_task
             .synthesize_voice(&text, &voice, rate, &path)
-            .and_then(|_| audio::play_wav_on_device(&path, &device_for_task, volume));
+            .and_then(|_| audio::play_wav_on_device(&path, &device_for_task, volume, epoch));
         let _ = std::fs::remove_file(&path);
         if let Err(error) = &result {
             eprintln!("[tts] {error}");
@@ -2412,6 +2417,11 @@ fn mime_for(path: &Path) -> &'static str {
     }
 }
 
+/// Stops the current spoken line and any queued lines that have not started yet.
+pub fn stop_tts() {
+    audio::stop_playback();
+}
+
 pub fn bind(port: u16) -> std::io::Result<std::net::TcpListener> {
     std::net::TcpListener::bind(("127.0.0.1", port))
 }
@@ -2448,6 +2458,7 @@ pub async fn run(config: Config, listener: std::net::TcpListener) -> anyhow::Res
         .route("/api/audio", get(api_audio).put(api_audio_put))
         .route("/api/features", get(api_features).put(api_features_put))
         .route("/api/tts/test", post(api_tts_test))
+        .route("/api/tts/stop", post(api_tts_stop))
         .route("/api/voices", get(api_voices))
         .route("/api/voices/install", post(api_voices_install))
         .route("/api/voices/remove", post(api_voices_remove))

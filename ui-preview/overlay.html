@@ -746,14 +746,6 @@
     alertTimer = setTimeout(() => alertCard.classList.remove("show"), duration * 1000);
   }
 
-  function withTemplate(template, event) {
-    const name = userName(event);
-    return String(template || "")
-      .replace(/\{user\}/g, name)
-      .replace(/\{gift\}/g, (event && event.giftName) || "a gift")
-      .replace(/\{count\}/g, String((event && (event.repeatCount || event.totalLikeCount)) || 1));
-  }
-
   let activeAudio = null;
 
   function playSound(config, run) {
@@ -793,28 +785,6 @@
     });
   }
 
-  function speak(config, event, run) {
-    return new Promise(resolve => {
-      if (!("speechSynthesis" in window)) { resolve(); return; }
-      const text = withTemplate(config && config.template, event || {});
-      if (!text.trim()) { resolve(); return; }
-      const utterance = new SpeechSynthesisUtterance(text);
-      const wanted = config && config.voice ? String(config.voice) : "";
-      if (wanted && !wanted.startsWith("Use event default")) {
-        const match = window.speechSynthesis.getVoices().find(voice => voice.name.toLowerCase().includes(wanted.toLowerCase()));
-        if (match) utterance.voice = match;
-      }
-      utterance.rate = 0.98;
-      let done = false;
-      const finish = () => { if (!done) { done = true; resolve(); } };
-      utterance.addEventListener("end", finish, { once: true });
-      utterance.addEventListener("error", finish, { once: true });
-      setTimeout(finish, Math.min(15000, Math.max(1800, text.length * 85)));
-      if (run && run.cancelled) { finish(); return; }
-      try { window.speechSynthesis.speak(utterance); } catch (error) { finish(); }
-    });
-  }
-
   function wait(ms, run) {
     return new Promise(resolve => {
       const started = Date.now();
@@ -845,9 +815,6 @@
     if (activeAudio) {
       try { activeAudio.pause(); } catch (error) {}
       activeAudio = null;
-    }
-    if ("speechSynthesis" in window) {
-      try { window.speechSynthesis.cancel(); } catch (error) {}
     }
     alertCard.classList.remove("show");
     current = null;

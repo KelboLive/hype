@@ -414,13 +414,6 @@
     alertTimer = setTimeout(() => card.classList.remove("show"), duration * 1000);
   }
 
-  function withTemplate(template, event) {
-    return String(template || "")
-      .replace(/\{user\}/g, userName(event))
-      .replace(/\{gift\}/g, (event && event.giftName) || "a gift")
-      .replace(/\{count\}/g, String((event && (event.repeatCount || event.totalLikeCount)) || 1));
-  }
-
   let activeAudio = null;
 
   function playSound(config) {
@@ -451,26 +444,6 @@
     });
   }
 
-  function speak(config, event) {
-    return new Promise(resolve => {
-      if (!("speechSynthesis" in window)) { resolve(); return; }
-      const text = withTemplate(config && config.template, event || {});
-      if (!text.trim()) { resolve(); return; }
-      const utterance = new SpeechSynthesisUtterance(text);
-      const wanted = config && config.voice ? String(config.voice) : "";
-      if (wanted && !wanted.startsWith("Use event default")) {
-        const match = window.speechSynthesis.getVoices().find(voice => voice.name.toLowerCase().includes(wanted.toLowerCase()));
-        if (match) utterance.voice = match;
-      }
-      let done = false;
-      const finish = () => { if (!done) { done = true; resolve(); } };
-      utterance.addEventListener("end", finish, { once: true });
-      utterance.addEventListener("error", finish, { once: true });
-      setTimeout(finish, Math.min(15000, Math.max(1800, text.length * 85)));
-      try { window.speechSynthesis.speak(utterance); } catch (error) { finish(); }
-    });
-  }
-
   function wait(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
   }
@@ -482,7 +455,6 @@
     if (current) current.cancelled = true;
     queue.length = 0;
     if (activeAudio) { try { activeAudio.pause(); } catch (error) {} activeAudio = null; }
-    if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (error) {} }
     current = null;
   }
 

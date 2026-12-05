@@ -1,6 +1,6 @@
 #![windows_subsystem = "windows"]
 
-use live_toolkit_engine::{bind, run, Config};
+use live_toolkit_engine::{bind, run, stop_tts, Config};
 use std::{
     net::TcpListener,
     path::PathBuf,
@@ -85,9 +85,10 @@ fn stop_dashboard(app: &tauri::AppHandle) {
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let update = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open Hype", true, None::<&str>)?;
+    let stop = MenuItem::with_id(app, "stop", "Stop speaking", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&update, &separator, &open, &quit])?;
+    let menu = Menu::with_items(app, &[&update, &separator, &open, &stop, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id("hype")
         .tooltip("Hype — LIVE toolkit")
@@ -96,7 +97,9 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "update" => updater::handle_menu(app),
             "open" => open_dashboard(app),
+            "stop" => stop_tts(),
             "quit" => {
+                stop_tts();
                 stop_dashboard(app);
                 app.exit(0);
             }
@@ -215,11 +218,13 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building Hype");
 
-    app.run(|_app_handle, event| {
-        if let RunEvent::ExitRequested { api, code, .. } = event {
+    app.run(|_app_handle, event| match event {
+        RunEvent::ExitRequested { api, code, .. } => {
             if code.is_none() {
                 api.prevent_exit();
             }
         }
+        RunEvent::Exit => stop_tts(),
+        _ => {}
     });
 }

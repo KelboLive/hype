@@ -24,11 +24,7 @@ const FEATURE_DEFS = [
   { id: "sounds", name: "Sound effects", desc: "Sound library and Play sound actions.", icon: "#i-volume", group: "Core" },
   { id: "tts", name: "Text to speech", desc: "Engine TTS, voices, per-action output and GoXLR routing.", icon: "#i-mic", group: "Core" },
   { id: "localVoices", name: "Local voices", desc: "Download and use Piper or Kokoro voice packs.", icon: "#i-zap", group: "Core" },
-  { id: "welcomes", name: "Welcomes", desc: "Greet new, returning and following viewers.", icon: "#i-users", group: "Viewers" },
-  { id: "points", name: "Points & levels", desc: "Viewer points, levels and leaderboards.", icon: "#i-chart", group: "Viewers" },
-  { id: "giftJar", name: "Gift jar", desc: "Gift jar overlay and preview.", icon: "#i-gift", group: "Overlays" },
-  { id: "likeCounter", name: "Like counter", desc: "Like counter overlay and preview.", icon: "#i-heart", group: "Overlays" },
-  { id: "webcamBorders", name: "Webcam borders", desc: "Webcam border overlays.", icon: "#i-eye", group: "Overlays" },
+  { id: "welcomes", name: "Welcomes", desc: "Spoken greetings for new, returning and following viewers.", icon: "#i-users", group: "Viewers" },
   { id: "eventReplay", name: "Event replay", desc: "Replay the last minute from the Events console.", icon: "#i-activity", group: "Events" }
 ];
 let featureFlags = {};
@@ -133,6 +129,7 @@ function applyFeatureFlags() {
   if (typeof syncAudioSelects === "function" && audioDevices.length) syncAudioSelects();
   if (typeof applyAudioSettings === "function") applyAudioSettings();
   if (typeof fillAlertVoice === "function") fillAlertVoice();
+  if (typeof refreshWelcome === "function") refreshWelcome();
 
   const summary = document.getElementById("features-summary");
   if (summary) {
@@ -198,6 +195,11 @@ let savedTheme = null;
 try { savedTheme = localStorage.getItem("preview-theme"); } catch (e) { /* storage can be blocked */ }
 const params = new URLSearchParams(location.search);
 applyTheme(params.get("theme") || savedTheme || "dark");
+const overlayUrl = location.origin + "/overlay.html";
+["overlay-url", "overlay-url-2", "overlay-url-obs"].forEach(id => {
+  const input = document.getElementById(id);
+  if (input) input.value = overlayUrl;
+});
 
 themeToggle.addEventListener("click", event => {
   event.preventDefault();
@@ -232,13 +234,6 @@ async function copyText(text) {
 const timeNow = () =>
   new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
 
-// Any button without its own behavior explains that it is a preview.
-// Buttons with real behavior call event.preventDefault() first.
-document.addEventListener("click", event => {
-  const button = event.target.closest("button");
-  if (button && !event.defaultPrevented) toast("Preview only: this will work in the real app.");
-});
-
 // ---------- Copy buttons ----------
 document.querySelectorAll("[data-copy]").forEach(btn =>
   btn.addEventListener("click", async event => {
@@ -252,8 +247,8 @@ document.querySelectorAll("[data-copy]").forEach(btn =>
 const activity = document.getElementById("activity");
 const lastEventEl = document.getElementById("last-event");
 const countEl = document.getElementById("event-count");
-let lastEventAt = Date.now() - 3000;
-let eventCount = 1204;
+let lastEventAt = 0;
+let eventCount = 0;
 
 const ICONS = {
   gift: ["gift", "i-gift"],
@@ -269,8 +264,8 @@ function iconForTag(tag) {
   if (tag.startsWith("Follow")) return ICONS.follow;
   if (tag.startsWith("Like")) return ICONS.like;
   if (tag.startsWith("Share")) return ICONS.share;
-  if (tag.startsWith("Read")) return ICONS.voice;
-  if (tag.startsWith("Welcome")) return ICONS.return;
+  if (tag.startsWith("Read") || tag.startsWith("Chat")) return ICONS.voice;
+  if (tag.startsWith("Welcome") || tag.startsWith("Join")) return ICONS.return;
   return ["", "i-zap"];
 }
 
@@ -299,47 +294,40 @@ function addActivity(text, tag) {
   while (activity.children.length > 8) activity.lastElementChild.remove();
 
   lastEventAt = Date.now();
-  eventCount += 1;
-  countEl.textContent = eventCount.toLocaleString("en-US");
 }
 
 setInterval(() => {
+  if (!lastEventAt) return;
   const seconds = Math.round((Date.now() - lastEventAt) / 1000);
   lastEventEl.textContent = seconds < 2 ? "Just now" : seconds + " s ago";
 }, 1000);
 
-const tests = {
-  gift: ["Test: Rose x1 from you", "Gift alert"],
-  follow: ["Test: a viewer followed", "Follow alert"],
-  like: ["Test: 10 likes", "Like goal +10"],
-  chat: ["Test: sam wrote: hello", "Read aloud"]
-};
+const TEST_USER = { uniqueId: "hype_test", nickname: "TestViewer", profilePictureUrl: "" };
+
+function testEvent(kind) {
+  const base = { id: Date.now(), timestamp: Date.now(), user: TEST_USER };
+  if (kind === "gift") return { ...base, type: "gift", giftId: 5655, giftName: "Rose", giftImage: "", repeatCount: 1, totalDiamonds: 1, streaking: false };
+  if (kind === "follow") return { ...base, type: "follow", visits: 1 };
+  if (kind === "like") return { ...base, type: "like", likeCount: 10, totalLikeCount: 10 };
+  return { ...base, type: "chat", comment: "hello from the test button", firstChat: false };
+}
 
 document.querySelectorAll("[data-test]").forEach(btn =>
-  btn.addEventListener("click", event => {
+  btn.addEventListener("click", async event => {
     event.preventDefault();
-    const [text, tag] = tests[btn.dataset.test];
-    addActivity(text, tag);
-    toast("Sent to the overlay");
+    try {
+      const response = await fetch("/api/rules/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(testEvent(btn.dataset.test))
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      toast("Test " + btn.dataset.test + " sent to the engine");
+    } catch (error) {
+      toast("Could not send the test event: " + error.message);
+    }
   })
 );
-
-const demoEvents = [
-  ["Rose x1 from ana", "Gift alert"],
-  ["Jules liked the stream x12", "Like goal +12"],
-  ["zoe is back for the 5th stream", "Welcome back"],
-  ["sam wrote: gg", "Read aloud"],
-  ["Kofi sent a Lion", "Big gift alert"],
-  ["A new viewer followed", "Follow alert"]
-];
-const demoToggle = document.getElementById("demo-events");
-
-setInterval(() => {
-  if (!demoToggle.checked) return;
-  if (!document.getElementById("screen-home").classList.contains("active")) return;
-  const [text, tag] = demoEvents[Math.floor(Math.random() * demoEvents.length)];
-  addActivity(text, tag);
-}, 6500);
 
 // ---------- Tabs ----------
 document.querySelectorAll("[data-tabs]").forEach(group => {
@@ -2117,92 +2105,16 @@ document.addEventListener("keydown", event => {
 applySafeZones();
 syncPaletteState();
 
-// ---------- Appearance preview ----------
-const preview = document.getElementById("theme-preview");
-document.getElementById("accent-color").addEventListener("input", event =>
-  preview.style.setProperty("--pv-accent", event.target.value)
-);
-
-// ---------- Voice preview engine ----------
-const VOICE_PRESETS = {
-  Amy:      { lang: "en-US", gender: "female", rate: 1.04, pitch: 1.12 },
-  Ryan:     { lang: "en-US", gender: "male",   rate: 0.94, pitch: 0.78 },
-  Cori:     { lang: "en-GB", gender: "female", rate: 1.0,  pitch: 1.02 },
-  David:    { lang: "en-US", gender: "male",   rate: 0.97, pitch: 0.9 },
-  Sofia:    { lang: "es-ES", gender: "female", rate: 0.98, pitch: 1.05 },
-  Heart:    { lang: "en-US", gender: "female", rate: 0.88, pitch: 1.0 },
-  Lessac:   { lang: "en-US", gender: "female", rate: 1.02, pitch: 1.08 },
-  LJSpeech: { lang: "en-US", gender: "female", rate: 1.0,  pitch: 1.05 },
-  Alan:     { lang: "en-GB", gender: "male",   rate: 0.96, pitch: 0.85 },
-  Anna:     { lang: "de-DE", gender: "female", rate: 0.98, pitch: 1.05 },
-  Karl:     { lang: "de-DE", gender: "male",   rate: 0.96, pitch: 0.85 },
-  Gilles:   { lang: "fr-FR", gender: "male",   rate: 0.97, pitch: 0.86 },
-  Siwis:    { lang: "fr-FR", gender: "female", rate: 0.98, pitch: 1.04 },
-  Bella:    { lang: "en-US", gender: "female", rate: 0.9,  pitch: 1.06 },
-  Nicole:   { lang: "en-US", gender: "female", rate: 0.92, pitch: 1.02 },
-  Adam:     { lang: "en-US", gender: "male",   rate: 0.92, pitch: 0.82 },
-  Michael:  { lang: "en-US", gender: "male",   rate: 0.94, pitch: 0.8 },
-  George:   { lang: "en-GB", gender: "male",   rate: 0.94, pitch: 0.82 },
-  Emma:     { lang: "en-GB", gender: "female", rate: 0.96, pitch: 1.04 },
-  Isabella: { lang: "en-US", gender: "female", rate: 0.9,  pitch: 1.03 },
-  Sarah:    { lang: "en-US", gender: "female", rate: 0.95, pitch: 1.06 },
-  Sky:      { lang: "en-US", gender: "female", rate: 0.94, pitch: 1.08 }
-};
-
-const KOKORO_NAMES = ["Heart", "Bella", "Nicole", "Adam", "Michael", "George", "Emma", "Isabella", "Sarah", "Sky"];
-const MALE_HINTS = /(david|mark|ryan|george|adam|michael|karl|gilles|alan|joe|male|guy|alex|daniel|fred|tom|james|paul|richard)/i;
-const FEMALE_HINTS = /(zira|hazel|susan|female|sofia|maria|monica|anna|emma|bella|nicole|sarah|isabella|cori|amy|lessac|lj|heart|aria|jenny|michelle|samantha|victoria|linda|karen|moira|tessa|fiona|alice|elsa|natasha|sonia)/i;
-
-let systemVoices = [];
-let activeVoice = null;
-let speechUtterance = null;
-let voiceAudio = null;
-let speechTimer = null;
-
-function loadSystemVoices() {
-  if (!("speechSynthesis" in window)) return [];
-  systemVoices = window.speechSynthesis.getVoices() || [];
-  return systemVoices;
-}
-
-loadSystemVoices();
-if ("speechSynthesis" in window) {
-  if (typeof window.speechSynthesis.addEventListener === "function") {
-    window.speechSynthesis.addEventListener("voiceschanged", () => {
-      loadSystemVoices();
-      if (systemVoices.length && !activeVoice) setLabStatus("Ready");
-    });
+// ---------- Engine voice lab ----------
+function fillWave(wave) {
+  if (!wave || wave.childElementCount) return;
+  for (let i = 0; i < 14; i++) {
+    const bar = document.createElement("span");
+    bar.style.height = 5 + Math.round(Math.random() * 11) + "px";
+    bar.style.animationDelay = (i * 0.09).toFixed(2) + "s";
+    bar.style.animationDuration = (1.2 + (i % 4) * 0.25).toFixed(2) + "s";
+    wave.appendChild(bar);
   }
-}
-
-function presetFor(name) {
-  if (VOICE_PRESETS[name]) return VOICE_PRESETS[name];
-  const seed = name.split("").reduce((total, letter) => total + letter.charCodeAt(0), 0);
-  return { lang: "en-US", gender: seed % 2 ? "female" : "male", rate: 0.95 + (seed % 6) * 0.015, pitch: seed % 2 ? 1.05 : 0.88 };
-}
-
-function pickSystemVoice(preset) {
-  if (!systemVoices.length) loadSystemVoices();
-  const voices = systemVoices.filter(voice => voice.lang);
-  if (!voices.length) return null;
-
-  const lang = preset.lang.toLowerCase();
-  const base = lang.split("-")[0];
-  let pool = voices.filter(voice => voice.lang.toLowerCase() === lang);
-  if (!pool.length) pool = voices.filter(voice => voice.lang.toLowerCase().startsWith(base));
-  if (!pool.length) pool = voices;
-
-  const genderPool = pool.filter(voice =>
-    preset.gender === "male" ? MALE_HINTS.test(voice.name) : FEMALE_HINTS.test(voice.name)
-  );
-  return (genderPool.length ? genderPool : pool)[0] || null;
-}
-
-function engineFor(name) {
-  if (name === "Your voice") return recordedVoiceUrl ? "your recording" : "not recorded";
-  if (KOKORO_NAMES.includes(name)) return "Kokoro";
-  if (name === "David") return "Windows";
-  return "Piper";
 }
 
 function labText() {
@@ -2216,233 +2128,157 @@ function setLabStatus(text) {
   if (status) status.textContent = text;
 }
 
-function findVoiceRow(name) {
-  return [...document.querySelectorAll(".voice")].find(row => row.dataset.voice === name || (row.querySelector(".item-title") || {}).textContent === name) || null;
-}
-
-function setVoiceRowState(name, playing) {
-  document.querySelectorAll(".voice").forEach(row => {
-    const on = playing && row.dataset.voice === name;
-    row.classList.toggle("playing", !!on);
-    const button = row.querySelector(".play");
-    if (button) {
-      button.setAttribute("aria-label", on ? "Stop" : "Play");
-      button.innerHTML = '<svg class="icon"><use href="#' + (on ? "i-stop" : "i-play") + '"/></svg>';
-    }
-  });
-  document.querySelectorAll(".lab-chip").forEach(chip => chip.classList.toggle("active", playing && chip.dataset.lab === name));
-}
-
-function finishSpeech() {
-  clearTimeout(speechTimer);
-  speechTimer = null;
-  speechUtterance = null;
-  activeVoice = null;
-  setVoiceRowState(null, false);
-  setLabStatus("Ready");
-}
-
-function stopVoice() {
-  if (window.speechSynthesis) window.speechSynthesis.cancel();
-  if (voiceAudio) {
-    voiceAudio.pause();
-    voiceAudio.currentTime = 0;
-    voiceAudio = null;
+function engineVoiceRows() {
+  const rows = [];
+  ttsVoices.forEach(name => rows.push({ id: name, name, engine: "Windows", meta: "system fallback" }));
+  if (featureEnabled("localVoices")) {
+    localVoices.filter(voice => voice.installed && voice.engine !== "sapi").forEach(voice => {
+      rows.push({
+        id: voice.id,
+        name: voice.name,
+        engine: voice.engine === "piper" ? "Piper" : "Kokoro",
+        meta: [voice.language, voice.gender].filter(Boolean).join(" · ") || (voice.engine === "piper" ? "Local · fast" : "Local · HQ")
+      });
+    });
   }
-  finishSpeech();
+  return rows;
 }
 
-function playRecordingPreview() {
-  if (!recordedVoiceUrl) {
-    openRecorder();
-    toast("Record your voice first");
+function selectedVoiceId() {
+  const selected = document.querySelector("#voice-lab-list .voice.selected");
+  return (selected && selected.dataset.voice) || audioSettings.ttsVoice || "";
+}
+
+function previewEngineVoice(voiceId, label) {
+  if (!featureEnabled("tts")) {
+    toast("Text to speech is turned off in Features");
     return;
   }
-  stopVoice();
-  const audio = new Audio(recordedVoiceUrl);
-  voiceAudio = audio;
-  activeVoice = "Your voice";
-  setVoiceRowState("Your voice", true);
-  setLabStatus("Playing your recording");
-  audio.addEventListener("ended", () => {
-    if (voiceAudio === audio) voiceAudio = null;
-    finishSpeech();
+  testEngineTts(labText(), audioSettings.ttsDevice || "same-as-alerts", voiceId, label);
+}
+
+function renderVoiceLab() {
+  const list = document.getElementById("voice-lab-list");
+  if (!list) return;
+  const rows = engineVoiceRows();
+  const current = selectedVoiceId();
+  list.innerHTML = "";
+  if (!rows.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.style.padding = "10px";
+    empty.textContent = "No engine voices found. Start Hype from the installed app.";
+    list.appendChild(empty);
+  }
+  rows.forEach(voice => {
+    const row = document.createElement("div");
+    row.className = "voice" + (voice.id === current ? " selected" : "");
+    row.dataset.voice = voice.id;
+
+    const play = document.createElement("button");
+    play.className = "play";
+    play.type = "button";
+    play.setAttribute("aria-label", "Play " + voice.name);
+    play.innerHTML = '<svg class="icon"><use href="#i-play"/></svg>';
+    play.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      previewEngineVoice(voice.id, voice.name);
+    });
+
+    const info = document.createElement("div");
+    const title = document.createElement("div");
+    title.className = "item-title";
+    title.textContent = voice.name;
+    const sub = document.createElement("div");
+    sub.className = "item-sub";
+    sub.textContent = voice.engine + " · " + voice.meta;
+    info.append(title, sub);
+
+    const wave = document.createElement("div");
+    wave.className = "wave";
+    wave.dataset.wave = "";
+    fillWave(wave);
+
+    row.append(play, info, wave);
+    row.addEventListener("click", () => {
+      list.querySelectorAll(".voice").forEach(item => item.classList.toggle("selected", item === row));
+      audioSettings.ttsVoice = voice.id;
+      saveAudioSettings();
+      applyAudioSettings();
+      updateLabChips();
+    });
+    list.appendChild(row);
   });
-  audio.addEventListener("error", () => {
-    if (voiceAudio === audio) voiceAudio = null;
-    finishSpeech();
-    toast("Could not play that recording");
+
+  const local = rows.filter(voice => voice.engine !== "Windows").length;
+  const summary = document.getElementById("voice-library-summary");
+  if (summary) summary.textContent = rows.length + " installed · " + local + " local · Windows fallback";
+  updateLabChips(rows);
+}
+
+function updateLabChips(rows) {
+  const container = document.getElementById("lab-voices");
+  if (!container) return;
+  if (!rows) rows = engineVoiceRows();
+  container.innerHTML = "";
+  const picks = [];
+  const windows = rows.find(voice => voice.engine === "Windows");
+  if (windows) picks.push(windows);
+  ["Piper", "Kokoro"].forEach(engine => {
+    const voice = rows.find(item => item.engine === engine);
+    if (voice) picks.push(voice);
   });
-  audio.play().catch(() => {
-    voiceAudio = null;
-    finishSpeech();
-    toast("The browser blocked playback. Click once more.");
+  picks.slice(0, 3).forEach(voice => {
+    const chip = document.createElement("button");
+    chip.className = "lab-chip";
+    chip.type = "button";
+    chip.dataset.lab = voice.id;
+    const dot = document.createElement("span");
+    dot.className = "lab-dot " + (voice.engine === "Kokoro" ? "kokoro" : voice.engine === "Piper" ? "piper" : "clone");
+    const name = document.createElement("b");
+    name.textContent = voice.name;
+    const small = document.createElement("small");
+    small.textContent = voice.engine + (voice.engine === "Windows" ? " · fallback" : " · local");
+    chip.append(dot, name, small);
+    chip.addEventListener("click", event => {
+      event.preventDefault();
+      previewEngineVoice(voice.id, voice.name);
+    });
+    container.appendChild(chip);
   });
 }
 
-function playVoice(name, text) {
-  if (name === "Your voice") {
-    playRecordingPreview();
-    return;
-  }
-  if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
-    toast("This browser has no speech engine");
-    return;
-  }
-
-  stopVoice();
-  const preset = presetFor(name);
-  const phrase = text || labText();
-  const utterance = new SpeechSynthesisUtterance(phrase);
-  utterance.lang = preset.lang;
-  utterance.rate = preset.rate;
-  utterance.pitch = preset.pitch;
-  utterance.volume = 1;
-
-  const picked = pickSystemVoice(preset);
-  if (picked) utterance.voice = picked;
-
-  activeVoice = name;
-  speechUtterance = utterance;
-  setVoiceRowState(name, true);
-  setLabStatus("Playing " + name + " · " + engineFor(name));
-
-  utterance.addEventListener("end", () => {
-    if (speechUtterance === utterance) finishSpeech();
-  });
-  utterance.addEventListener("error", () => {
-    if (speechUtterance === utterance) finishSpeech();
-  });
-
-  clearTimeout(speechTimer);
-  speechTimer = setTimeout(() => {
-    if (speechUtterance === utterance) stopVoice();
-  }, Math.max(5000, phrase.length * 130 + 3000));
-
-  window.speechSynthesis.speak(utterance);
-}
-
-function toggleVoice(name, text) {
-  if (activeVoice === name) stopVoice();
-  else playVoice(name, text);
-}
-
-document.querySelectorAll(".voice").forEach(row => {
-  const title = row.querySelector(".item-title");
-  if (title) row.dataset.voice = title.textContent.trim();
-});
-
-document.querySelector(".voice-list").addEventListener("click", event => {
-  const row = event.target.closest(".voice");
-  if (!row) return;
-  if (event.target.closest(".play")) {
-    event.preventDefault();
-    event.stopPropagation();
-    toggleVoice(row.dataset.voice, labText());
-    return;
-  }
-  document.querySelectorAll(".voice").forEach(item => item.classList.toggle("selected", item === row));
-});
-
-document.querySelectorAll(".lab-chip").forEach(chip =>
-  chip.addEventListener("click", event => {
-    event.preventDefault();
-    toggleVoice(chip.dataset.lab, labText());
-  })
-);
-
-document.getElementById("lab-text").addEventListener("keydown", event => {
+document.getElementById("lab-text")?.addEventListener("keydown", event => {
   if (event.key === "Enter") {
     event.preventDefault();
-    const selected = document.querySelector(".voice.selected");
-    toggleVoice((selected && selected.dataset.voice) || "Amy", labText());
+    previewEngineVoice(selectedVoiceId(), "");
   }
 });
 
-document.getElementById("test-voice").addEventListener("click", event => {
+document.getElementById("test-voice")?.addEventListener("click", event => {
   event.preventDefault();
-  const name = document.getElementById("voice-chat").value || "Amy";
-  toggleVoice(name, "sam says: this is so fun");
+  previewEngineVoice(selectedVoiceId(), "");
 });
 
-const alertVoicePlay = document.getElementById("alert-voice-play");
-if (alertVoicePlay) {
-  alertVoicePlay.addEventListener("click", async event => {
-    event.preventDefault();
-    const select = document.getElementById("alert-voice");
-    let name = select.value;
-    if (name.startsWith("Use event default") || name === "Your voice") name = "";
-    const fader = editorValue("tts-fader") || "settings";
-    const text = (editorValue("tts-template") || "Hype text to speech preview.")
-      .replace(/\{user\}/g, "TestViewer")
-      .replace(/\{name\}/g, "TestViewer")
-      .replace(/\{gift\}/g, "Rose")
-      .replace(/\{count\}/g, "1")
-      .replace(/\{comment\}/g, "this is a test");
-    const label = select.options[select.selectedIndex]?.textContent || "Windows default";
-    await testEngineTts(text, fader, name, label);
-  });
+document.getElementById("voices-open-routing")?.addEventListener("click", event => {
+  event.preventDefault();
+  showScreen("integrations");
+  setTimeout(() => document.getElementById("goxlr-status")?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+});
+
+function openLocalVoices() {
+  showScreen("integrations");
+  setTimeout(() => document.getElementById("local-voices-card")?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
 }
 
-// ---------- Waveforms ----------
-document.querySelectorAll("[data-wave]").forEach(wave => {
-  for (let i = 0; i < 14; i++) {
-    const bar = document.createElement("span");
-    bar.style.height = 5 + Math.round(Math.random() * 11) + "px";
-    bar.style.animationDelay = (i * 0.09).toFixed(2) + "s";
-    bar.style.animationDuration = (1.2 + (i % 4) * 0.25).toFixed(2) + "s";
-    wave.appendChild(bar);
-  }
+document.getElementById("voice-manage")?.addEventListener("click", event => {
+  event.preventDefault();
+  openLocalVoices();
 });
-
-// ---------- Blocked words ----------
-const chips = document.getElementById("chips");
-const chipInput = document.getElementById("chip-input");
-
-function addChip(word) {
-  const chip = document.createElement("span");
-  chip.className = "chip";
-
-  const text = document.createElement("span");
-  text.textContent = word;
-
-  const remove = document.createElement("button");
-  remove.setAttribute("aria-label", "Remove " + word);
-  remove.innerHTML = "&times;";
-  remove.addEventListener("click", event => {
-    event.preventDefault();
-    chip.remove();
-  });
-
-  chip.append(text, remove);
-  chips.appendChild(chip);
-}
-
-chips.querySelectorAll("button").forEach(button =>
-  button.addEventListener("click", event => {
-    event.preventDefault();
-    button.closest(".chip").remove();
-  })
-);
-
-chipInput.addEventListener("keydown", event => {
-  if (event.key !== "Enter") return;
-  const word = chipInput.value.trim();
-  if (word) addChip(word);
-  chipInput.value = "";
-});
-
-// ---------- Report chart ----------
-// Coin totals for each five-minute slot of the stream.
-const coinSlots = [8, 14, 22, 19, 28, 31, 44, 38, 57, 49, 66, 71, 63, 78, 85, 92, 80, 88, 74, 69, 61, 55, 47, 40, 33, 26, 18];
-const bars = document.getElementById("coins-bars");
-const tallest = Math.max(...coinSlots);
-
-coinSlots.forEach(value => {
-  const bar = document.createElement("div");
-  bar.className = "bar";
-  bar.style.height = Math.round((value / tallest) * 100) + "%";
-  bars.appendChild(bar);
+document.getElementById("voice-add")?.addEventListener("click", event => {
+  event.preventDefault();
+  openLocalVoices();
 });
 
 // ---------- GoXLR and engine audio routing ----------
@@ -2733,7 +2569,7 @@ async function removeVoicePack(id) {
   }
 }
 
-async function testEngineTts(text, fader, voice, label) {
+async function testEngineTts(text, fader, voice, label, options = {}) {
   try {
     const response = await fetch("/api/tts/test", {
       method: "POST",
@@ -2744,13 +2580,23 @@ async function testEngineTts(text, fader, voice, label) {
     if (!response.ok || !data || !data.ok) {
       throw new Error((data && data.error) || "HTTP " + response.status);
     }
-    const device = data.device === "default" ? "the default output" : data.device;
-    toast("TTS queued on " + device + (label ? " with " + label : ""));
+    if (!options.quiet) {
+      const device = data.device === "default" ? "the default output" : data.device;
+      toast("TTS queued on " + device + (label ? " with " + label : ""));
+    }
     return true;
   } catch (error) {
-    toast("TTS failed: " + error.message);
+    if (!options.quiet) toast("TTS failed: " + error.message);
     return false;
   }
+}
+
+function speakWelcome(text, voiceId, options = {}) {
+  if (!text) return;
+  if (!featureEnabled("welcomes")) return;
+  if (!featureEnabled("tts")) return;
+  const voice = voiceId || audioSettings.ttsVoice || "";
+  testEngineTts(text, audioSettings.ttsDevice || "same-as-alerts", voice, "", { quiet: options.quiet !== false });
 }
 
 function detectGoxlr() {
@@ -2783,42 +2629,17 @@ document.getElementById("goxlr-tts-test").addEventListener("click", event => {
 loadAudioSettings();
 loadVoices();
 
-document.getElementById("goxlr-duck").addEventListener("change", event => {
-  const row = document.getElementById("goxlr-duck-row");
-  row.hidden = !event.target.checked;
-  toast(event.target.checked ? "The chosen fader will duck while TTS speaks" : "Ducking off");
-});
-
-document.getElementById("goxlr-duck-level").addEventListener("input", event => {
-  document.getElementById("goxlr-duck-value").textContent = event.target.value + "%";
-});
-
-document.getElementById("goxlr-release").addEventListener("change", event => {
-  toast("The fader comes back over " + event.target.value + " seconds");
-});
-
-document.getElementById("goxlr-duck-alerts").addEventListener("change", event => {
-  toast(event.target.checked ? "Big gift alerts will duck the fader too" : "Only TTS ducks the fader");
-});
-
-// Open the ducking control for screenshots.
-if (params.get("duck") === "1") {
-  document.getElementById("goxlr-duck").checked = true;
-  document.getElementById("goxlr-duck-row").hidden = false;
-}
-
 // ---------- Command palette ----------
 const COMMANDS = [
   { group: "Go to", label: "Home", hint: "Status and recent activity", icon: "i-home", run: () => showScreen("home") },
   { group: "Go to", label: "Features", hint: "Turn features on or off", icon: "i-sliders", run: () => showScreen("features") },
   { group: "Go to", label: "Events", hint: "Live event console and replay", icon: "i-activity", run: () => showScreen("events") },
   { group: "Go to", label: "Alerts", hint: "Rules, media and sounds", icon: "i-bell", run: () => showScreen("alerts") },
-  { group: "Go to", label: "Overlays", hint: "Widgets, layout and themes", icon: "i-layout", run: () => showScreen("overlays") },
+  { group: "Go to", label: "Overlays", hint: "Widgets and layout", icon: "i-layout", run: () => showScreen("overlays") },
   { group: "Go to", label: "Voices", hint: "Text to speech", icon: "i-mic", run: () => showScreen("voices") },
-  { group: "Go to", label: "Viewers", hint: "Points, levels and regulars", icon: "i-users", run: () => showScreen("viewers") },
-  { group: "Go to", label: "Reports", hint: "Session summaries", icon: "i-chart", run: () => showScreen("reports") },
-  { group: "Go to", label: "Integrations", hint: "OBS, GoXLR and automation", icon: "i-link", run: () => showScreen("integrations") },
-  { group: "Go to", label: "Settings", hint: "Account, profiles and data", icon: "i-settings", run: () => showScreen("settings") },
+  { group: "Go to", label: "Viewers", hint: "Spoken welcomes", icon: "i-users", run: () => showScreen("viewers") },
+  { group: "Go to", label: "Integrations", hint: "OBS browser source, GoXLR and voices", icon: "i-link", run: () => showScreen("integrations") },
+  { group: "Go to", label: "Settings", hint: "App updates", icon: "i-settings", run: () => showScreen("settings") },
   { group: "Actions", label: "Toggle dark and light theme", hint: "Change the dashboard appearance", icon: "i-settings", run: () => themeToggle.click() },
   { group: "Actions", label: "Copy overlay link", hint: "Paste into OBS or your app", icon: "i-copy", run: () => copyText(document.getElementById("overlay-url").value).then(ok => toast(ok ? "Overlay link copied" : "Could not copy")) },
   { group: "Actions", label: "Test a gift alert", hint: "Send a rose to the overlay", icon: "i-gift", run: () => document.querySelector('[data-test="gift"]').click() },
@@ -2826,9 +2647,9 @@ const COMMANDS = [
   { group: "Actions", label: "Replay last 60s", hint: "Re-run recent events for overlays", icon: "i-activity", feature: "eventReplay", run: () => { showScreen("events"); setTimeout(startReplay, 800); } },
   { group: "Open preview", label: "Live combined overlay", hint: "The browser source used in OBS", icon: "i-layout", run: () => window.open("overlay.html", "_blank") },
   { group: "Open preview", label: "All overlay widgets", hint: "Alerts, chat, goals and more", icon: "i-layout", run: () => window.open("overlay-gallery.html", "_blank") },
-  { group: "Open preview", label: "Gift jar", hint: "Physics jar with real gift art", icon: "i-gift", feature: "giftJar", run: () => window.open("overlay-demo.html", "_blank") },
-  { group: "Open preview", label: "Like counter", hint: "Three styles and Auto", icon: "i-heart", feature: "likeCounter", run: () => window.open("like-counter.html", "_blank") },
-  { group: "Open preview", label: "Webcam borders", hint: "Animated seasonal frames", icon: "i-layout", feature: "webcamBorders", run: () => window.open("webcam-borders.html", "_blank") },
+  { group: "Open preview", label: "Gift jar", hint: "Physics jar with real gift art", icon: "i-gift", run: () => window.open("overlay-demo.html", "_blank") },
+  { group: "Open preview", label: "Like counter", hint: "Three styles and Auto", icon: "i-heart", run: () => window.open("like-counter.html", "_blank") },
+  { group: "Open preview", label: "Webcam borders", hint: "Animated seasonal frames", icon: "i-layout", run: () => window.open("webcam-borders.html", "_blank") },
   { group: "Open preview", label: "More overlays", hint: "Song requests, wheel and more", icon: "i-chart", run: () => window.open("overlay-more.html", "_blank") }
 ];
 
@@ -2916,172 +2737,44 @@ document.getElementById("open-palette").addEventListener("click", event => {
   openPalette();
 });
 
-// ---------- Notifications ----------
-const notifBtn = document.getElementById("notif-btn");
-const notifPanel = document.getElementById("notif-panel");
-
-notifBtn.addEventListener("click", event => {
+document.getElementById("home-open-alerts")?.addEventListener("click", event => {
   event.preventDefault();
-  notifPanel.hidden = !notifPanel.hidden;
-  if (!notifPanel.hidden) document.getElementById("notif-dot").hidden = true;
+  showScreen("alerts");
 });
 
-document.addEventListener("click", event => {
-  if (!notifPanel.hidden && !event.target.closest(".notif-wrap")) notifPanel.hidden = true;
-});
-
-notifPanel.querySelectorAll("[data-screen]").forEach(item =>
-  item.addEventListener("click", event => {
-    event.preventDefault();
-    notifPanel.hidden = true;
-    showScreen(item.dataset.screen);
-  })
-);
-
-// ---------- Setup checklist ----------
-const setupTest = document.getElementById("setup-test");
-setupTest.addEventListener("click", event => {
-  event.preventDefault();
-  document.querySelector('[data-test="gift"]').click();
-  setupTest.classList.add("done");
-  setupTest.querySelector(".s-check").textContent = "✓";
-  setupTest.querySelector("b").textContent = "Test complete";
-  setupTest.querySelector("small").textContent = "A test gift reached the overlay";
-  setupTest.disabled = true;
-  document.getElementById("setup-progress").textContent = "4 of 4 done";
-});
-
-// ---------- Voice library ----------
-const VOICE_PACKS = [
-  { id: "us", name: "Piper · English (US)", meta: "4 of 14 voices installed · 68 MB", installed: true, voices: [["Amy", "English (US) · local · fast"], ["Ryan", "English (US) · local · deep"], ["Lessac", "English (US) · local"], ["LJSpeech", "English (US) · local"]] },
-  { id: "uk", name: "Piper · English (UK)", meta: "1 of 8 voices installed · 40 MB", installed: true, voices: [["Cori", "English (UK) · local"], ["Alan", "English (UK) · local"]] },
-  { id: "es", name: "Piper · Spanish", meta: "1 of 6 voices installed · 30 MB", installed: true, voices: [["Sofia", "Spanish · local"]] },
-  { id: "win", name: "Windows voices", meta: "System voices · installed with Windows", installed: true, voices: [["David", "Windows voice"]] },
-  { id: "de", name: "Piper · German", meta: "6 voices · 32 MB", installed: false, voices: [["Anna", "German · local"], ["Karl", "German · local"]] },
-  { id: "fr", name: "Piper · French", meta: "5 voices · 26 MB", installed: false, voices: [["Gilles", "French · local"], ["Siwis", "French · local"]] },
-  { id: "kokoro", name: "Kokoro · HQ", meta: "20 voices · 310 MB", installed: false, voices: [["Heart", "English (US) · HQ"], ["Bella", "English (US) · HQ"], ["Nicole", "English (US) · HQ"], ["Adam", "English (US) · HQ"]] }
-];
-
-const vlibOverlay = document.getElementById("vlib-overlay");
-const vlibList = document.getElementById("vlib-list");
-
-function renderVoicePacks() {
-  vlibList.innerHTML = "";
-  VOICE_PACKS.forEach(pack => {
-    const row = document.createElement("div");
-    row.className = "vlib-row";
-
-    const icon = document.createElement("span");
-    icon.className = "vlib-ico";
-    icon.textContent = pack.id === "kokoro" ? "HQ" : "◉";
-
-    const info = document.createElement("div");
-    info.className = "vlib-info";
-    info.innerHTML = "<b>" + pack.name + "</b><small>" + pack.meta + "</small>";
-
-    const action = document.createElement("div");
-    action.className = "vlib-action";
-
-    if (pack.downloading) {
-      const bar = document.createElement("div");
-      bar.className = "vlib-bar";
-      const fill = document.createElement("i");
-      fill.style.width = pack.progress + "%";
-      bar.appendChild(fill);
-      const pct = document.createElement("small");
-      pct.textContent = pack.progress + "%";
-      action.append(bar, pct);
-    } else if (pack.installed) {
-      const preview = document.createElement("button");
-      preview.type = "button";
-      preview.className = "play sm";
-      preview.title = "Preview " + pack.voices[0][0];
-      preview.setAttribute("aria-label", "Preview " + pack.voices[0][0]);
-      preview.innerHTML = '<svg class="icon"><use href="#i-play"/></svg>';
-      preview.addEventListener("click", event => {
-        event.preventDefault();
-        event.stopPropagation();
-        toggleVoice(pack.voices[0][0], labText());
-      });
-      action.appendChild(preview);
-
-      const pill = document.createElement("span");
-      pill.className = "pill";
-      pill.textContent = "Installed";
-      action.appendChild(pill);
-    } else {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "btn";
-      button.textContent = "Download";
-      button.addEventListener("click", event => {
-        event.preventDefault();
-        startPackDownload(pack);
-      });
-      action.appendChild(button);
-    }
-
-    row.append(icon, info, action);
-    vlibList.appendChild(row);
-  });
-}
-
-function startPackDownload(pack) {
-  pack.downloading = true;
-  pack.progress = 0;
-  renderVoicePacks();
-  const timer = setInterval(() => {
-    pack.progress = Math.min(100, pack.progress + 5 + Math.floor(Math.random() * 7));
-    if (pack.progress >= 100) {
-      clearInterval(timer);
-      pack.downloading = false;
-      pack.installed = true;
-      pack.voices.forEach(([name, sub]) => addVoiceRow(name, sub));
-      fillVoiceSelects();
-      renderVoicePacks();
-      toast(pack.name + " installed");
-      return;
-    }
-    renderVoicePacks();
-  }, 90);
-}
-
-function addVoiceRow(name, sub) {
-  if ([...document.querySelectorAll(".voice .item-title")].some(el => el.textContent === name)) return;
-  const list = document.querySelector(".voice-list");
-  const row = document.createElement("div");
-  row.className = "voice";
-  row.dataset.voice = name;
-  row.innerHTML = '<button class="play" aria-label="Play"><svg class="icon"><use href="#i-play"/></svg></button><div><div class="item-title">' + name + '</div><div class="item-sub">' + sub + '</div></div><div class="wave" data-wave></div>';
-  const wave = row.querySelector("[data-wave]");
-  for (let i = 0; i < 14; i++) {
-    const bar = document.createElement("span");
-    bar.style.height = 5 + Math.round(Math.random() * 11) + "px";
-    bar.style.animationDelay = (i * 0.09).toFixed(2) + "s";
-    bar.style.animationDuration = (1.2 + (i % 4) * 0.25).toFixed(2) + "s";
-    wave.appendChild(bar);
+function fillWelcomeVoice() {
+  const select = document.getElementById("welcome-voice");
+  if (!select) return;
+  const current = select.value;
+  select.innerHTML = "";
+  select.appendChild(option("Use the global TTS voice", ""));
+  if (ttsVoices.length) {
+    const group = document.createElement("optgroup");
+    group.label = "Windows voices";
+    ttsVoices.forEach(name => group.appendChild(option(name, "sapi:" + name)));
+    select.appendChild(group);
   }
-  list.appendChild(row);
-}
-
-const defaultSelects = ["voice-chat", "voice-gifts", "voice-follows", "voice-subs", "voice-shares", "welcome-voice"].map(id => document.getElementById(id));
-
-let voiceReady = false;
-
-function voiceNames() {
-  return [...document.querySelectorAll(".voice .item-title")]
-    .map(el => el.textContent)
-    .filter(name => name !== "Your voice" || voiceReady);
+  const local = localVoices.filter(voice => voice.installed && voice.engine !== "sapi" && featureEnabled("localVoices"));
+  if (local.length) {
+    const group = document.createElement("optgroup");
+    group.label = "Local voices";
+    local.forEach(voice => {
+      const prefix = voice.engine === "piper" ? "Piper — " : "Kokoro — ";
+      group.appendChild(option(prefix + voice.name, voice.id));
+    });
+    select.appendChild(group);
+  }
+  const wanted = welcomeSettings.voice || current;
+  if (wanted && [...select.options].some(item => item.value === wanted)) select.value = wanted;
+  else if (!wanted) select.value = "";
 }
 
 function fillAlertVoice() {
   const select = document.getElementById("alert-voice");
   if (!select) return;
   const current = select.value;
-  const fallback = (document.getElementById("voice-gifts") || {}).value || "Amy";
   select.innerHTML = "";
-  select.appendChild(option("Use event default (" + fallback + ")", "Use event default (" + fallback + ")"));
-  voiceNames().forEach(name => select.appendChild(option(name, name)));
+  select.appendChild(option("Use the global TTS voice", ""));
   if (ttsVoices.length) {
     const group = document.createElement("optgroup");
     group.label = "Windows voices";
@@ -3109,428 +2802,9 @@ function fillAlertVoice() {
     if (group.children.length) select.appendChild(group);
   }
   if ([...select.options].some(item => item.value === current)) select.value = current;
+  fillWelcomeVoice();
+  if (typeof renderVoiceLab === "function") renderVoiceLab();
 }
-
-function fillVoiceSelects(preserve = true) {
-  const names = voiceNames();
-  defaultSelects.forEach(select => {
-    const current = preserve ? select.value : "";
-    select.innerHTML = names.map(name => "<option>" + name + "</option>").join("");
-    if (current && names.includes(current)) select.value = current;
-  });
-  fillAlertVoice();
-}
-
-function openVoiceLibrary() {
-  vlibOverlay.hidden = false;
-  renderVoicePacks();
-}
-
-function closeVoiceLibrary() {
-  vlibOverlay.hidden = true;
-}
-
-fillVoiceSelects(false);
-document.getElementById("voice-chat").value = "Amy";
-document.getElementById("voice-gifts").value = "Ryan";
-document.getElementById("voice-follows").value = "Amy";
-document.getElementById("voice-subs").value = "Sofia";
-document.getElementById("voice-shares").value = "Amy";
-if (document.getElementById("welcome-voice")) document.getElementById("welcome-voice").value = "Amy";
-fillAlertVoice();
-
-document.getElementById("voice-manage").addEventListener("click", event => {
-  event.preventDefault();
-  openVoiceLibrary();
-});
-document.getElementById("voice-add").addEventListener("click", event => {
-  event.preventDefault();
-  openVoiceLibrary();
-});
-document.getElementById("vlib-close").addEventListener("click", event => {
-  event.preventDefault();
-  closeVoiceLibrary();
-});
-vlibOverlay.addEventListener("click", event => {
-  if (event.target === vlibOverlay) closeVoiceLibrary();
-});
-
-// ---------- Record your own voice ----------
-const recOverlay = document.getElementById("rec-overlay");
-const recBody = document.getElementById("rec-body");
-let recInterval = null;
-let recStream = null;
-let recRecorder = null;
-let recChunks = [];
-let recAudioCtx = null;
-let recAnalyser = null;
-let recRAF = null;
-let recProcessTimer = null;
-let recSeconds = 0;
-let recLevels = [];
-let recordedVoiceUrl = null;
-let recordedVoiceDuration = 0;
-let recPlayback = null;
-
-function openRecorder() {
-  stopVoice();
-  recOverlay.hidden = false;
-  renderRecIntro();
-}
-
-function teardownRecording() {
-  clearInterval(recInterval);
-  clearTimeout(recProcessTimer);
-  recInterval = null;
-  recProcessTimer = null;
-  if (recRAF) cancelAnimationFrame(recRAF);
-  recRAF = null;
-  if (recRecorder) {
-    recRecorder.ondataavailable = null;
-    recRecorder.onstop = null;
-    if (recRecorder.state !== "inactive") {
-      try { recRecorder.stop(); } catch (error) { /* already stopped */ }
-    }
-    recRecorder = null;
-  }
-  if (recStream) {
-    recStream.getTracks().forEach(track => track.stop());
-    recStream = null;
-  }
-  if (recAudioCtx) {
-    recAudioCtx.close().catch(() => {});
-    recAudioCtx = null;
-  }
-  recAnalyser = null;
-}
-
-function closeRecorder() {
-  if (recPlayback) {
-    recPlayback.pause();
-    recPlayback = null;
-  }
-  teardownRecording();
-  recOverlay.hidden = true;
-}
-
-function formatTake(seconds) {
-  const value = Math.max(0, Math.round(seconds));
-  return Math.floor(value / 60) + ":" + String(value % 60).padStart(2, "0");
-}
-
-function renderRecIntro() {
-  recBody.innerHTML =
-    '<p class="muted">Read this phrase in your normal voice. A quiet room helps.</p>' +
-    '<div class="rec-quote">"Hey everyone, welcome in. I am really glad you are here tonight. Let us have some fun."</div>' +
-    '<label class="rec-check"><input type="checkbox" id="rec-consent">This is my own voice and I agree to use it.</label>' +
-    '<p class="rec-note" style="margin-top:10px">Recording and the cloned voice stay on this PC. You can delete it at any time.</p>' +
-    '<div class="rec-actions"><button class="btn btn-primary" id="rec-start">Start recording</button></div>';
-  document.getElementById("rec-start").addEventListener("click", event => {
-    event.preventDefault();
-    if (!document.getElementById("rec-consent").checked) {
-      toast("Confirm that this is your own voice first");
-      return;
-    }
-    startRecording();
-  });
-}
-
-async function startRecording() {
-  teardownRecording();
-  recChunks = [];
-  recSeconds = 0;
-  recLevels = [];
-
-  recBody.innerHTML =
-    '<div class="rec-mic recording"><svg class="icon" style="width:30px;height:30px"><use href="#i-mic"/></svg></div>' +
-    '<div class="rec-timer">Connecting</div>' +
-    '<p class="muted" style="text-align:center">Waiting for the microphone. Allow access if your browser asks.</p>';
-
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    renderRecError({ name: "NotSupportedError" });
-    return;
-  }
-
-  try {
-    recStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-    });
-  } catch (error) {
-    renderRecError(error);
-    return;
-  }
-
-  if (recOverlay.hidden) {
-    recStream.getTracks().forEach(track => track.stop());
-    recStream = null;
-    return;
-  }
-
-  const mimeTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
-  const mimeType = window.MediaRecorder ? mimeTypes.find(type => MediaRecorder.isTypeSupported(type)) : null;
-
-  try {
-    recRecorder = mimeType ? new MediaRecorder(recStream, { mimeType }) : new MediaRecorder(recStream);
-  } catch (error) {
-    renderRecError({ name: "NotSupportedError" });
-    return;
-  }
-
-  recRecorder.ondataavailable = event => {
-    if (event.data && event.data.size) recChunks.push(event.data);
-  };
-  recRecorder.onstop = finalizeRecording;
-  try {
-    recRecorder.start(120);
-  } catch (error) {
-    renderRecError({ name: "NotSupportedError" });
-    return;
-  }
-
-  recBody.innerHTML =
-    '<div class="rec-mic recording"><svg class="icon" style="width:30px;height:30px"><use href="#i-mic"/></svg></div>' +
-    '<div class="rec-take">Recording · take 1</div>' +
-    '<div class="rec-timer" id="rec-timer">0:00</div>' +
-    '<div class="rec-wave live" id="rec-wave"></div>' +
-    '<p class="muted" style="text-align:center">Read the line naturally. It stops at 30 seconds.</p>' +
-    '<div class="rec-actions"><button class="btn" id="rec-cancel">Cancel</button><button class="btn btn-primary" id="rec-stop">Stop recording</button></div>';
-
-  const wave = document.getElementById("rec-wave");
-  for (let i = 0; i < 24; i++) {
-    const bar = document.createElement("span");
-    bar.style.height = "5px";
-    wave.appendChild(bar);
-  }
-
-  setupRecorderLevels();
-
-  clearInterval(recInterval);
-  recInterval = setInterval(() => {
-    recSeconds++;
-    const timer = document.getElementById("rec-timer");
-    if (timer) timer.textContent = formatTake(recSeconds);
-    if (recSeconds >= 30) stopRecording();
-  }, 1000);
-
-  document.getElementById("rec-cancel").addEventListener("click", event => {
-    event.preventDefault();
-    closeRecorder();
-  });
-  document.getElementById("rec-stop").addEventListener("click", event => {
-    event.preventDefault();
-    stopRecording();
-  });
-}
-
-function setupRecorderLevels() {
-  try {
-    recAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    recAudioCtx.resume().catch(() => {});
-    const source = recAudioCtx.createMediaStreamSource(recStream);
-    recAnalyser = recAudioCtx.createAnalyser();
-    recAnalyser.fftSize = 64;
-    recAnalyser.smoothingTimeConstant = 0.72;
-    source.connect(recAnalyser);
-    const data = new Uint8Array(recAnalyser.frequencyBinCount);
-
-    const tick = () => {
-      if (!recAnalyser || recOverlay.hidden) return;
-      recAnalyser.getByteFrequencyData(data);
-      const bars = recBody.querySelectorAll(".rec-wave span");
-      const step = Math.max(1, Math.floor(data.length / (bars.length || 1)));
-      recLevels = [];
-      bars.forEach((bar, index) => {
-        const level = 6 + (data[index * step] / 255) * 32;
-        recLevels.push(level);
-        bar.style.height = level + "px";
-      });
-      recRAF = requestAnimationFrame(tick);
-    };
-    tick();
-  } catch (error) {
-    recAnalyser = null;
-  }
-}
-
-function stopRecording() {
-  clearInterval(recInterval);
-  recInterval = null;
-  if (!recRecorder || recRecorder.state === "inactive") return;
-  recRecorder.stop();
-  recBody.innerHTML =
-    '<div class="rec-mic"><svg class="icon" style="width:30px;height:30px"><use href="#i-mic"/></svg></div>' +
-    '<div class="rec-timer">Processing</div>' +
-    '<p class="muted" style="text-align:center">Building your voice on this PC. This can take a moment.</p>';
-}
-
-function finalizeRecording() {
-  if (recOverlay.hidden) {
-    teardownRecording();
-    return;
-  }
-
-  const type = (recRecorder && recRecorder.mimeType) || "audio/webm";
-  const blob = new Blob(recChunks, { type });
-  recChunks = [];
-
-  if (recStream) {
-    recStream.getTracks().forEach(track => track.stop());
-    recStream = null;
-  }
-  if (recAudioCtx) {
-    recAudioCtx.close().catch(() => {});
-    recAudioCtx = null;
-  }
-  if (recRAF) cancelAnimationFrame(recRAF);
-  recRAF = null;
-  recAnalyser = null;
-  recRecorder = null;
-
-  if (!blob.size) {
-    renderRecError({ name: "NoAudioError" });
-    return;
-  }
-
-  if (recPlayback) {
-    recPlayback.pause();
-    recPlayback = null;
-  }
-  if (recordedVoiceUrl) URL.revokeObjectURL(recordedVoiceUrl);
-  recordedVoiceUrl = URL.createObjectURL(blob);
-  recordedVoiceDuration = recSeconds;
-
-  clearTimeout(recProcessTimer);
-  recProcessTimer = setTimeout(() => {
-    if (!recOverlay.hidden) renderRecReady();
-  }, 900);
-}
-
-function renderRecError(error) {
-  teardownRecording();
-  const name = (error && error.name) || "";
-  let message = "The microphone could not start. Close other apps using it and try again.";
-  if (name === "NotAllowedError" || name === "SecurityError") {
-    message = "Microphone access was blocked. Allow it in your browser's address bar, then try again.";
-  } else if (name === "NotFoundError") {
-    message = "No microphone was found. Plug one in and try again.";
-  } else if (name === "NotSupportedError") {
-    message = "This browser cannot record audio. Try Chrome or Edge.";
-  } else if (name === "NoAudioError") {
-    message = "No audio was captured. Check the microphone level and try again.";
-  }
-
-  recBody.innerHTML =
-    '<div class="rec-mic"><svg class="icon" style="width:30px;height:30px"><use href="#i-mic"/></svg></div>' +
-    '<div class="rec-timer">No mic</div>' +
-    '<div class="rec-error">' + message + '</div>' +
-    '<p class="rec-note" style="margin-top:10px">Audio is processed on this PC and is never uploaded.</p>' +
-    '<div class="rec-actions"><button class="btn" id="rec-back">Back</button><button class="btn btn-primary" id="rec-retry">Try again</button></div>';
-
-  document.getElementById("rec-retry").addEventListener("click", event => {
-    event.preventDefault();
-    startRecording();
-  });
-  document.getElementById("rec-back").addEventListener("click", event => {
-    event.preventDefault();
-    renderRecIntro();
-  });
-}
-
-function updateYourVoiceRow() {
-  const row = findVoiceRow("Your voice");
-  if (row) {
-    row.dataset.voice = "Your voice";
-    const sub = row.querySelector(".item-sub");
-    if (sub) sub.textContent = "Ready · your take";
-  }
-  const chip = document.querySelector('.lab-chip[data-lab="Your voice"] small');
-  if (chip) chip.textContent = "Ready · " + formatTake(recordedVoiceDuration) + " take";
-}
-
-function renderRecReady() {
-  voiceReady = true;
-  updateYourVoiceRow();
-  fillVoiceSelects();
-  fillAlertVoice();
-
-  recBody.innerHTML =
-    '<div class="rec-mic"><svg class="icon" style="width:30px;height:30px"><use href="#i-mic"/></svg></div>' +
-    '<div class="rec-take">Your take · ' + formatTake(recordedVoiceDuration) + '</div>' +
-    '<div class="rec-timer">Ready</div>' +
-    '<div class="rec-wave playback" id="rec-playback-wave"></div>' +
-    '<p class="muted" style="text-align:center">Preview the take, then use it for alerts and chat.</p>' +
-    '<div class="rec-actions"><button class="btn" id="rec-again">Record again</button><button class="btn" id="rec-sample">Hear it back</button><button class="btn btn-primary" id="rec-use">Use it</button></div>';
-
-  const wave = document.getElementById("rec-playback-wave");
-  const levels = recLevels.length ? recLevels : Array.from({ length: 24 }, (_, index) => 8 + Math.abs(Math.sin(index * 0.7)) * 18);
-  levels.forEach((height, index) => {
-    const bar = document.createElement("span");
-    bar.style.height = height + "px";
-    bar.style.animationDelay = (index * 0.045).toFixed(2) + "s";
-    wave.appendChild(bar);
-  });
-
-  document.getElementById("rec-sample").addEventListener("click", event => {
-    event.preventDefault();
-    if (!recordedVoiceUrl) return;
-    if (recPlayback) {
-      recPlayback.pause();
-      recPlayback.currentTime = 0;
-      recPlayback = null;
-      wave.classList.remove("playing");
-      setLabStatus("Ready");
-      return;
-    }
-    recPlayback = new Audio(recordedVoiceUrl);
-    wave.classList.add("playing");
-    setLabStatus("Playing your take");
-    recPlayback.addEventListener("ended", () => {
-      wave.classList.remove("playing");
-      recPlayback = null;
-      setLabStatus("Ready");
-    });
-    recPlayback.addEventListener("error", () => {
-      wave.classList.remove("playing");
-      recPlayback = null;
-      setLabStatus("Ready");
-      toast("Could not play the recording");
-    });
-    recPlayback.play().catch(() => toast("The browser blocked playback"));
-  });
-
-  document.getElementById("rec-again").addEventListener("click", event => {
-    event.preventDefault();
-    if (recPlayback) {
-      recPlayback.pause();
-      recPlayback = null;
-    }
-    startRecording();
-  });
-
-  document.getElementById("rec-use").addEventListener("click", event => {
-    event.preventDefault();
-    const status = document.getElementById("your-voice-status");
-    if (status) status.textContent = "Ready · " + formatTake(recordedVoiceDuration) + " recorded on this PC";
-    voiceReady = true;
-    fillVoiceSelects();
-    fillAlertVoice();
-    closeRecorder();
-    toast("Your voice is ready to use");
-  });
-}
-
-document.getElementById("record").addEventListener("click", event => {
-  event.preventDefault();
-  openRecorder();
-});
-
-document.getElementById("rec-close").addEventListener("click", event => {
-  event.preventDefault();
-  closeRecorder();
-});
-recOverlay.addEventListener("click", event => {
-  if (event.target === recOverlay) closeRecorder();
-});
 
 // ---------- Welcome behavior ----------
 const WELCOME_SAMPLES = {
@@ -3540,24 +2814,25 @@ const WELCOME_SAMPLES = {
   firstchat: { name: "ana", greeting: "Welcome in", visits: 4, label: "first-time chatters" }
 };
 const WELCOME_AUDIENCE_LABELS = { new: "New viewer", returning: "Returning viewer", follower: "New follower", firstchat: "First chat" };
-const welcomeState = { new: "both", returning: "both", follower: "chat", firstchat: "tts" };
+const WELCOME_STORE = "hype-welcome-v1";
+const welcomeState = { new: "tts", returning: "tts", follower: "tts", firstchat: "tts" };
 const welcomeCard = document.getElementById("welcome-card");
 const welcomeMaster = document.getElementById("welcome-master");
 const welcomeSummary = document.getElementById("welcome-summary");
 const welcomeTts = document.getElementById("welcome-tts");
-const welcomeChat = document.getElementById("welcome-chat");
 const welcomeWho = document.getElementById("welcome-preview-who");
 const welcomePreviewLabels = new Map([...welcomeWho.options].map(option => [option.value, option.textContent]));
 const welcomeVoiceSelect = document.getElementById("welcome-voice");
 const welcomeVoicePreview = document.getElementById("welcome-voice-preview");
-const welcomeChatPreview = document.getElementById("welcome-chat-preview");
 const welcomePreviewLive = document.getElementById("welcome-preview-live");
+const welcomeGap = document.getElementById("welcome-gap");
+let welcomeSettings = { voice: "", tts: welcomeTts.value, gap: "8 seconds" };
 
 function renderWelcomeTemplate(template, sample) {
   return template
-    .replace(/\{name\}/gi, sample.name)
-    .replace(/\{greeting\}/gi, sample.greeting)
-    .replace(/\{visits\}/gi, String(sample.visits));
+    .replace(/\{name\}/gi, sample.name || sample.displayName || "friend")
+    .replace(/\{greeting\}/gi, sample.greeting || "Welcome in")
+    .replace(/\{visits\}/gi, String(sample.visits || 1));
 }
 
 function stripEmoji(text) {
@@ -3567,21 +2842,51 @@ function stripEmoji(text) {
     .trim();
 }
 
-function welcomeModeOn(mode, channel) {
-  return mode === channel || mode === "both";
+function welcomeGapMs() {
+  return (parseInt(welcomeGap.value, 10) || 8) * 1000;
+}
+
+function saveWelcomeSettings() {
+  welcomeSettings = {
+    master: welcomeMaster.checked,
+    state: { ...welcomeState },
+    tts: welcomeTts.value,
+    voice: welcomeVoiceSelect.value || "",
+    gap: welcomeGap.value
+  };
+  try { localStorage.setItem(WELCOME_STORE, JSON.stringify(welcomeSettings)); } catch (error) { /* ignore */ }
+}
+
+function loadWelcomeSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(WELCOME_STORE) || "null");
+    if (!saved) return;
+    welcomeMaster.checked = saved.master !== false;
+    if (saved.state) {
+      Object.keys(welcomeState).forEach(key => {
+        welcomeState[key] = saved.state[key] === "off" ? "off" : "tts";
+      });
+    }
+    if (saved.tts) welcomeTts.value = saved.tts;
+    if (saved.gap) welcomeGap.value = saved.gap;
+    welcomeSettings.voice = saved.voice || "";
+  } catch (error) { /* ignore */ }
 }
 
 function updateWelcomeSummary() {
+  if (!featureEnabled("welcomes")) {
+    welcomeSummary.textContent = "Off in Features";
+    welcomeSummary.classList.add("off");
+    return;
+  }
   if (!welcomeMaster.checked) {
     welcomeSummary.textContent = "Paused";
     welcomeSummary.classList.add("off");
     return;
   }
   welcomeSummary.classList.remove("off");
-  const modes = Object.values(welcomeState);
-  const voices = modes.filter(mode => welcomeModeOn(mode, "tts")).length;
-  const chats = modes.filter(mode => welcomeModeOn(mode, "chat")).length;
-  welcomeSummary.textContent = voices || chats ? voices + " voice · " + chats + " chat" : "All off";
+  const voices = Object.values(welcomeState).filter(mode => mode === "tts").length;
+  welcomeSummary.textContent = voices ? voices + " voice" : "All off";
 }
 
 function updateWelcomePreview() {
@@ -3590,33 +2895,25 @@ function updateWelcomePreview() {
     if (welcomePreviewLabels.has(option.value)) option.textContent = welcomePreviewLabels.get(option.value);
   });
   const sample = WELCOME_SAMPLES[welcomeWho.value];
-  const mode = welcomeState[welcomeWho.value];
+  const disabled = !featureEnabled("welcomes");
   const paused = !welcomeMaster.checked;
-  const ttsOn = !paused && welcomeModeOn(mode, "tts");
-  const chatOn = !paused && welcomeModeOn(mode, "chat");
+  const voiceOn = !disabled && !paused && welcomeState[welcomeWho.value] === "tts" && featureEnabled("tts");
   const ttsText = stripEmoji(renderWelcomeTemplate(welcomeTts.value, sample));
-  const chatText = renderWelcomeTemplate(welcomeChat.value, sample);
 
-  welcomeVoicePreview.classList.toggle("off", !ttsOn);
-  welcomeChatPreview.classList.toggle("off", !chatOn);
-  welcomeVoicePreview.querySelector("p").textContent = paused
-    ? "Welcomes are paused."
-    : ttsOn
-      ? (ttsText || "Add a spoken welcome.")
-      : "Voice is off for " + sample.label + ".";
-  welcomeChatPreview.querySelector("p").textContent = paused
-    ? "Chat welcomes are paused."
-    : chatOn
-      ? (chatText || "Add a chat welcome.")
-      : "Chat is off for " + sample.label + ".";
+  welcomeVoicePreview.classList.toggle("off", !voiceOn);
+  welcomeVoicePreview.querySelector("p").textContent = disabled
+    ? "Welcomes are turned off in Features."
+    : paused
+      ? "Welcomes are paused."
+      : voiceOn
+        ? (ttsText || "Add a spoken welcome.")
+        : "Voice is off for " + sample.label + ".";
 }
 
 function updateWelcomeCounts() {
-  [[welcomeTts, 200, "welcome-tts-count"], [welcomeChat, 150, "welcome-chat-count"]].forEach(([input, max, id]) => {
-    const counter = document.getElementById(id);
-    if (counter) counter.textContent = input.value.length + "/" + max;
-    input.classList.toggle("over", input.value.length > max);
-  });
+  const counter = document.getElementById("welcome-tts-count");
+  if (counter) counter.textContent = welcomeTts.value.length + "/200";
+  welcomeTts.classList.toggle("over", welcomeTts.value.length > 200);
 }
 
 function refreshWelcome() {
@@ -3630,13 +2927,14 @@ document.querySelectorAll(".seg[data-audience]").forEach(group => {
     button.addEventListener("click", event => {
       event.preventDefault();
       const audience = group.dataset.audience;
-      welcomeState[audience] = button.dataset.val;
+      welcomeState[audience] = button.dataset.val === "off" ? "off" : "tts";
       group.querySelectorAll("button").forEach(item => {
         const on = item === button;
         item.classList.toggle("on", on);
         item.setAttribute("aria-pressed", String(on));
       });
       refreshWelcome();
+      saveWelcomeSettings();
     });
   });
 });
@@ -3644,24 +2942,30 @@ document.querySelectorAll(".seg[data-audience]").forEach(group => {
 welcomeMaster.addEventListener("change", () => {
   welcomeCard.classList.toggle("off", !welcomeMaster.checked);
   refreshWelcome();
+  saveWelcomeSettings();
 });
 
-[welcomeTts, welcomeChat].forEach(input => {
-  input.addEventListener("input", refreshWelcome);
+welcomeTts.addEventListener("input", () => {
+  refreshWelcome();
+  saveWelcomeSettings();
 });
+
+welcomeGap.addEventListener("change", saveWelcomeSettings);
+welcomeVoiceSelect.addEventListener("change", saveWelcomeSettings);
 
 document.querySelectorAll(".token").forEach(tokenButton => {
   tokenButton.addEventListener("click", event => {
     event.preventDefault();
     const token = tokenButton.dataset.token;
-    const field = tokenButton.closest(".welcome-field");
-    const input = (field && field.querySelector(".input")) || welcomeChat;
+    const active = document.activeElement;
+    const input = active && active.id === "welcome-tts" ? active : welcomeTts;
     const start = input.selectionStart ?? input.value.length;
     const end = input.selectionEnd ?? start;
     input.value = input.value.slice(0, start) + token + input.value.slice(end);
     input.focus();
     input.selectionStart = input.selectionEnd = start + token.length;
     refreshWelcome();
+    saveWelcomeSettings();
   });
 });
 
@@ -3669,13 +2973,21 @@ welcomeWho.addEventListener("change", updateWelcomePreview);
 
 document.getElementById("welcome-play").addEventListener("click", event => {
   event.preventDefault();
+  if (!featureEnabled("welcomes")) {
+    toast("Welcomes are turned off in Features");
+    return;
+  }
+  if (!featureEnabled("tts")) {
+    toast("Text to speech is turned off in Features");
+    return;
+  }
   if (!welcomeMaster.checked) {
     toast("Welcomes are paused");
     return;
   }
   const sample = WELCOME_SAMPLES[welcomeWho.value];
   const text = stripEmoji(renderWelcomeTemplate(welcomeTts.value, sample)) || "Welcome in!";
-  toggleVoice(welcomeVoiceSelect.value || "Amy", text);
+  speakWelcome(text, welcomeVoiceSelect.value, { quiet: false });
 });
 
 // The live connector calls this for a member join, first chat or follow:
@@ -3683,19 +2995,11 @@ document.getElementById("welcome-play").addEventListener("click", event => {
 const welcomedUsers = new Set();
 let lastWelcomeAt = 0;
 
-function welcomeChannelLabel(mode) {
-  if (mode === "both") return "voice + chat";
-  if (mode === "tts") return "voice";
-  if (mode === "chat") return "chat";
-  return "off";
+function effectiveWelcomeLabel(voiceOn) {
+  return voiceOn ? "voice" : "off";
 }
 
-function welcomeGapMs() {
-  const value = document.getElementById("welcome-gap").value;
-  return (parseInt(value, 10) || 8) * 1000;
-}
-
-function addRecentWelcome(user, audience, mode) {
+function addRecentWelcome(user, audience, label) {
   const list = document.querySelector(".welcome-recent");
   if (!list) return;
 
@@ -3723,7 +3027,7 @@ function addRecentWelcome(user, audience, mode) {
   const name = document.createElement("b");
   name.textContent = displayName;
   const detail = document.createElement("small");
-  detail.textContent = WELCOME_AUDIENCE_LABELS[audience] + " · " + welcomeChannelLabel(mode);
+  detail.textContent = WELCOME_AUDIENCE_LABELS[audience] + " · " + label;
   info.append(name, detail);
 
   const time = document.createElement("span");
@@ -3744,13 +3048,17 @@ function addRecentWelcome(user, audience, mode) {
 }
 
 function handleWelcomeEvent(audience, user, options = {}) {
+  if (!featureEnabled("welcomes")) {
+    return { ok: false, message: "Welcomes are turned off in Features" };
+  }
   if (!welcomeMaster.checked) {
     return { ok: false, message: "Welcomes are paused" };
   }
-
-  const mode = welcomeState[audience];
-  if (!mode || mode === "off") {
+  if (welcomeState[audience] !== "tts") {
     return { ok: false, message: "Welcomes are off for " + user.label };
+  }
+  if (!featureEnabled("tts")) {
+    return { ok: false, message: "Text to speech is turned off in Features" };
   }
 
   const key = String(user.id || user.name).toLowerCase();
@@ -3763,15 +3071,7 @@ function handleWelcomeEvent(audience, user, options = {}) {
     return { ok: false, message: "Holding welcomes for another " + wait + "s" };
   }
 
-  const voiceOn = welcomeModeOn(mode, "tts");
-  const chatOn = welcomeModeOn(mode, "chat");
   const ttsText = stripEmoji(renderWelcomeTemplate(welcomeTts.value, user)) || "Welcome in!";
-  const chatText = renderWelcomeTemplate(welcomeChat.value, user) || "Welcome in!";
-
-  if (chatOn && chatText.length > 150) {
-    return { ok: false, message: "Chat welcome is over 150 characters" };
-  }
-
   if (!options.ignoreHistory) welcomedUsers.add(key);
   if (!options.bypassLimit) lastWelcomeAt = Date.now();
   if (welcomeWho.value !== audience) {
@@ -3780,12 +3080,8 @@ function handleWelcomeEvent(audience, user, options = {}) {
   }
 
   if (welcomeVoicePreview) {
-    welcomeVoicePreview.classList.toggle("off", !voiceOn);
-    welcomeVoicePreview.querySelector("p").textContent = voiceOn ? ttsText : "Voice is off for " + user.label + ".";
-  }
-  if (welcomeChatPreview) {
-    welcomeChatPreview.classList.toggle("off", !chatOn);
-    welcomeChatPreview.querySelector("p").textContent = chatOn ? chatText : "Chat is off for " + user.label + ".";
+    welcomeVoicePreview.classList.remove("off");
+    welcomeVoicePreview.querySelector("p").textContent = ttsText;
   }
   if (welcomePreviewLive) {
     welcomePreviewLive.hidden = !!options.bypassLimit && !options.replay;
@@ -3796,26 +3092,18 @@ function handleWelcomeEvent(audience, user, options = {}) {
     if (selectedOption) selectedOption.textContent = WELCOME_AUDIENCE_LABELS[audience] + " · " + (user.displayName || user.name);
   }
 
-  if (voiceOn && !options.silent) {
-    playVoice(welcomeVoiceSelect.value || "Amy", ttsText);
+  if (!options.silent) {
+    speakWelcome(ttsText, welcomeVoiceSelect.value, { quiet: true });
   }
 
-  if (chatOn) {
-    welcomeChatPreview.classList.remove("sent");
-    void welcomeChatPreview.offsetWidth;
-    welcomeChatPreview.classList.add("sent");
-  }
-
-  if (!options.replay) addRecentWelcome(user, audience, mode);
+  if (!options.replay) addRecentWelcome(user, audience, "voice");
 
   return {
     ok: true,
-    message: "Welcomed " + user.name + " with " + welcomeChannelLabel(mode),
-    mode,
-    voiceOn,
-    chatOn,
-    ttsText,
-    chatText
+    message: "Welcomed " + user.name + " with voice",
+    mode: "tts",
+    voiceOn: true,
+    ttsText
   };
 }
 
@@ -3856,10 +3144,11 @@ document.getElementById("welcome-run").addEventListener("click", event => {
     return;
   }
   const stamp = document.getElementById("welcome-last-test");
-  if (stamp) stamp.textContent = "Test complete";
+  if (stamp) stamp.textContent = "Test queued";
   toast(result.message);
 });
 
+loadWelcomeSettings();
 refreshWelcome();
 
 // ---------- Live bridge ----------
@@ -3930,6 +3219,74 @@ function updateHomeLive() {
   }
 }
 
+function updateIdentity() {
+  const username = String(liveStatus?.username || "Hype").replace(/^@/, "");
+  const initial = (username.charAt(0) || "H").toUpperCase();
+  const accountName = document.getElementById("account-name");
+  const accountAvatar = document.getElementById("account-avatar");
+  const topbarAvatar = document.getElementById("topbar-avatar");
+  if (accountName) accountName.textContent = liveStatus?.username ? "@" + username : "Hype";
+  if (accountAvatar) accountAvatar.textContent = initial;
+  if (topbarAvatar) topbarAvatar.textContent = initial;
+
+  const greeting = document.getElementById("home-greeting");
+  if (greeting) greeting.textContent = liveStatus?.state === "live" ? "Good to see you, " + username + "." : "Hype is ready.";
+  const lead = document.getElementById("home-lead");
+  if (lead) {
+    lead.textContent = liveStatus?.state === "live"
+      ? (liveStatus.title || "TikTok LIVE is connected and the overlay is listening.")
+      : liveStatus?.state === "offline"
+        ? "The TikTok account is offline. Hype is waiting for the next stream."
+        : "Waiting for the TikTok LIVE connection.";
+  }
+
+  const tiktok = document.getElementById("home-tiktok-state");
+  if (tiktok) {
+    const label = liveStatus?.state === "live" ? "Connected"
+      : liveStatus?.state === "offline" ? "Offline"
+        : liveStatus?.state === "error" ? "Error"
+          : "Connecting";
+    tiktok.innerHTML = '<span class="dot"></span>' + label;
+  }
+
+  if (liveStatus?.state !== "live") {
+    const viewers = document.getElementById("home-viewers");
+    if (viewers) viewers.textContent = "—";
+    const uptime = document.getElementById("home-uptime");
+    if (uptime) uptime.textContent = "—";
+  }
+
+  const footer = document.getElementById("footer-status");
+  if (footer) {
+    footer.textContent = liveStatus?.state === "live" ? "Connected to TikTok"
+      : liveStatus?.state === "offline" ? "TikTok offline"
+        : liveStatus?.state === "error" ? "TikTok connection error"
+          : "Connecting to TikTok";
+  }
+  const started = document.getElementById("stream-started");
+  if (started) {
+    if (liveStatus?.startedAt) {
+      const time = new Date(liveStatus.startedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+      started.textContent = "Stream started at " + time;
+    } else {
+      started.textContent = "Waiting for the stream";
+    }
+  }
+}
+
+async function refreshRuntimeStatus() {
+  try {
+    const response = await fetch("/api/status", { cache: "no-store" });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (data.status) setLiveStatus(data.status);
+    if (typeof data.clients === "number") {
+      const overlay = document.getElementById("home-overlay-state");
+      if (overlay) overlay.textContent = data.clients + " connected";
+    }
+  } catch (error) { /* engine offline */ }
+}
+
 function setLiveStatus(next) {
   liveStatus = { ...(liveStatus || {}), ...next };
 
@@ -3945,8 +3302,12 @@ function setLiveStatus(next) {
     setLiveChip("offline", "OFFLINE");
   }
 
+  updateIdentity();
   renderLiveBanner();
 }
+
+refreshRuntimeStatus();
+setInterval(refreshRuntimeStatus, 5000);
 
 function liveUserFromMessage(message) {
   const user = message.user || {};
@@ -4071,8 +3432,6 @@ function handleLiveMessage(event) {
   }
 
   if (message.type === "rule-run") {
-    const run = message.run || {};
-    addActivity("Rule fired: " + (run.ruleName || "rule"), "Rule");
     return;
   }
 
@@ -4087,14 +3446,13 @@ function scheduleLiveReconnect() {
 }
 
 function syncConsoleSubscription() {
-  const enabled = eventsScreenVisible();
   if (!liveSocket || liveSocket.readyState !== 1) {
     consoleSubscribed = false;
     return;
   }
-  if (consoleSubscribed === enabled) return;
-  consoleSubscribed = enabled;
-  liveSocket.send(JSON.stringify({ type: "console", enabled }));
+  if (consoleSubscribed) return;
+  consoleSubscribed = true;
+  liveSocket.send(JSON.stringify({ type: "console", enabled: true }));
 }
 
 function connectLiveBridge() {
@@ -4318,6 +3676,12 @@ function updateEventStats() {
     recent++;
   }
   eventRate.textContent = recent.toLocaleString();
+  eventCount = total;
+  if (countEl) countEl.textContent = total.toLocaleString("en-US");
+  const homeEvents = document.getElementById("home-events");
+  if (homeEvents) homeEvents.textContent = total.toLocaleString("en-US");
+  const homeRate = document.getElementById("home-rate");
+  if (homeRate) homeRate.textContent = recent.toLocaleString("en-US");
 }
 
 function renderEventConsole() {
@@ -4372,6 +3736,17 @@ function scheduleEventRender() {
   }, wait);
 }
 
+function activityForEvent(event) {
+  const name = eventDisplayName(event);
+  if (event.type === "chat") return [name + ": " + (event.comment || ""), "Chat"];
+  if (event.type === "gift") return [name + " sent " + (event.giftName || "a gift") + " ×" + (event.repeatCount || 1), "Gift"];
+  if (event.type === "like") return [name + " liked ×" + (event.likeCount || 1), "Like"];
+  if (event.type === "join") return [event.returning === false ? name + " joined" : name + " is back", "Join"];
+  if (event.type === "follow") return [name + " followed", "Follow"];
+  if (event.type === "share") return [name + " shared the stream", "Share"];
+  return null;
+}
+
 function ingestConsoleEvent(event) {
   if (!event || !event.type || event.type === "viewers") return;
   if (!event.id) event.id = "ui-" + Date.now() + "-" + (++eventSeq);
@@ -4379,6 +3754,8 @@ function ingestConsoleEvent(event) {
   if (eventBuffer.length > EVENT_LIMIT) {
     eventBuffer.splice(0, eventBuffer.length - EVENT_LIMIT);
   }
+  const activityEvent = activityForEvent(event);
+  if (activityEvent) addActivity(activityEvent[0], activityEvent[1]);
   scheduleEventRender();
 }
 
@@ -4550,8 +3927,6 @@ document.addEventListener("keydown", event => {
   }
   if (event.key === "Escape") {
     if (!paletteOverlay.hidden) closePalette();
-    if (!vlibOverlay.hidden) closeVoiceLibrary();
-    if (!recOverlay.hidden) closeRecorder();
   }
 });
 
@@ -4720,27 +4095,24 @@ syncOverlayUrls();
     "Follows": "Read new follows aloud.",
     "Shares": "Read new shares aloud.",
     "Simulate live events": "Add sample events to the activity feed for demos.",
-    "Use the gift's own art": "Use the gift's real TikTok artwork instead of one custom alert image.",
-    "This is my own voice and I agree to use it.": "Required before recording. It confirms the voice is yours and you consent to using it."
+    "Use the gift's own art": "Use the gift's real TikTok artwork instead of one custom alert image."
   };
 
   const ID_TIPS = {
     "theme-toggle": "Switch between the dark Studio Glass and light dashboard theme.",
     "open-palette": "Search pages, actions and previews. Shortcut: Ctrl/Cmd+K.",
-    "notif-btn": "Notifications and warnings that need attention.",
     "events-pause": "Freeze the event list without stopping the engine or missing events.",
     "events-clear": "Clear the console list. Session totals stay.",
     "events-replay": "Replay the last 60 seconds through the welcome engine for testing.",
     "alert-test": "Send a test alert to the overlay.",
     "sound-test": "Preview the selected alert sound.",
     "sound-show": "Browse the bundled sound library.",
-    "record": "Record about 30 seconds of your voice for the local clone.",
-    "test-voice": "Hear the chat voice with a sample message.",
+    "test-voice": "Hear the selected engine voice with a sample message.",
     "welcome-run": "Run the full welcome behavior for the selected audience.",
     "welcome-play": "Hear the spoken welcome for the selected audience.",
     "welcome-master": "Turn all welcome behavior on or off.",
-    "voice-manage": "Install voice packs and choose which voices are available.",
-    "voice-add": "Open the voice library to install another pack.",
+    "voice-manage": "Open Local voices in Integrations to install Piper or Kokoro packs.",
+    "voice-add": "Open Local voices in Integrations to install Piper or Kokoro packs.",
     "lab-text": "The line each voice engine reads in the comparison lab.",
     "welcome-preview-who": "Choose which sample audience the welcome preview shows.",
     "event-search": "Search events by viewer, message, gift or type.",
@@ -4873,12 +4245,6 @@ syncOverlayUrls();
 })();
 
 if (params.get("palette") === "1") setTimeout(openPalette, 200);
-if (params.get("notif") === "1") {
-  notifPanel.hidden = false;
-  document.getElementById("notif-dot").hidden = true;
-}
-if (params.get("vlib") === "1") openVoiceLibrary();
-if (params.get("rec") === "1") openRecorder();
 
 // Open the sound library for the media screenshot / direct link.
 if (params.get("media") === "1") {
