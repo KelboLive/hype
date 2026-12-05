@@ -16,6 +16,7 @@ function showScreen(id, updateHash = true) {
     selectWidget(current);
   }, 0);
   if (target === "settings") setTimeout(() => window.refreshHypeUpdater?.(), 0);
+  if (target === "flow") setTimeout(renderFlowState, 0);
   setTimeout(syncConsoleSubscription, 0);
 }
 
@@ -308,6 +309,7 @@ function addActivity(text, tag) {
 
 setInterval(() => {
   if (!lastEventAt) return;
+  if (!document.getElementById("screen-home")?.classList.contains("active")) return;
   const seconds = Math.round((Date.now() - lastEventAt) / 1000);
   lastEventEl.textContent = seconds < 2 ? "Just now" : seconds + " s ago";
 }, 1000);
@@ -3147,7 +3149,10 @@ document.getElementById("cue-test")?.addEventListener("click", async () => {
 });
 
 loadFlow();
-setInterval(renderFlowState, 1000);
+setInterval(() => {
+  if (!document.getElementById("screen-flow")?.classList.contains("active")) return;
+  renderFlowState();
+}, 1000);
 
 // ---------- Hype Moments ----------
 const MOMENT_BUILTINS = [
