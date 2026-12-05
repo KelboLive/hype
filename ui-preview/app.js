@@ -3522,7 +3522,8 @@ function momentLevelRow(level) {
   preview.textContent = "Preview";
   preview.addEventListener("click", () => {
     const draft = captureMomentLevel(row);
-    openMomentPreview(draft.clip, momentLabel(momentDraft, draft));
+    const pack = captureMomentPack();
+    openMomentPreview(draft.clip, momentLabel(pack, draft));
   });
 
   const remove = document.createElement("button");
