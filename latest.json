@@ -1,11 +1,11 @@
 {
-    "version":  "0.1.14",
-    "notes":  "Hype 0.1.14: prominent feature switches, improved Kokoro voices and lower disk use.",
-    "pub_date":  "2026-12-05T00:53:28Z",
+    "version":  "1.0.0",
+    "notes":  "Hype 1.0.0: the first shipping release with engine TTS, local voices, spoken welcomes and the cleaned-up V1 dashboard.",
+    "pub_date":  "2026-12-05T01:23:17Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUZ3SFdQY2V2ZTdEdWFOelVrU0JnbmJoemgzSEFPRUdOTUdBYlRXb09aS2pWdUV0Z3BNOGZQVjFhZFJqSUl4QUVZd0ZMWDZHaERJS3lmN3ViVDBXWkFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDMxOTk5CWZpbGU6SHlwZV8wLjEuMTRfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS4xNApQdGF0ck9hdm5KbThqeExlbnJRUmJnUlNHa1NWenpHdlE5cjBvSW5NZjBOQ2I3a2tHTmpYY095ZWN0U2VoSFpkTWZPUkdITXM0Q0RUVmljWm85d1pEUT09Cg==",
-                                             "url":  "https://github.com/KelboLive/hype/releases/download/v0.1.14/Hype_0.1.14_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZU5YRDhBOVJTQmlBSWZnRmFYcTc2T1lzdm0rbitOTmE2cmVDWGlpSHZmYkZQeWNacUIrU1luQ2dpK1UrVUd3RHFGM2JpVi9WZEtydVJBeVRTcjFxa2dVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDMzNzc5CWZpbGU6SHlwZV8xLjAuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4wLjAKUW81eTVuVVpMQ2U0QUoya3dwVkZEaEhLWldiZVYxN014SGg2bFZmdDNTUm9GYnBad3pyenZVeWMvd2xZdDNjS2Z6Rnh1STFiSis1MVNOVjNISHVYQnc9PQo=",
+                                             "url":  "https://github.com/KelboLive/hype/releases/download/v1.0.0/Hype_1.0.0_x64-setup.exe"
                                          }
                   }
 }
