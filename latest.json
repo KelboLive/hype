@@ -1,11 +1,11 @@
 {
-    "version":  "1.2.1",
-    "notes":  "Hype 1.2.1: Moments polish, accurate like milestones and safer video playback.",
-    "pub_date":  "2026-12-05T15:31:42Z",
+    "version":  "1.2.2",
+    "notes":  "Hype 1.2.2 keeps the Moments preview label in sync when you change a pack trigger.",
+    "pub_date":  "2026-12-05T15:35:08Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZU5Xd285N1pwdzU4dTRQSERtZzhSRXNTWHd2RVRzazNWMkRaajJpdzYxTzE3VHVnbkk2dFBNNHV4OTlta2lURzA3RFRDVWxzNFMxVCtNejByVk1XZFE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDg0Njc4CWZpbGU6SHlwZV8xLjIuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4yLjEKV1l6S253TVpCOWdveHFlUFg2WmcyeTBXS2lTT0FKTXVpT3llQ2JFOFdBakZrZW9ISjJqVkI1NmdYaGdDRjVUSEVhOGwyUGdtM2pGMVVJT1JkWW96Qnc9PQo=",
-                                             "url":  "https://github.com/KelboLive/hype/releases/download/v1.2.1/Hype_1.2.1_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUFORUM1M2hHVmxGZ3Y2V0xjSnhBaytOenNyZ2grdTBLYVh6WWVBR1kzOEZkN0g1aFFOQ1B4dGFMM1JEL2MraGdHSGY1WVZJYjdjdUVpend6NlVoQkE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDg0ODkxCWZpbGU6SHlwZV8xLjIuMl94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4yLjIKc3JvRXRKSXBjbzBETis0MWZVMEUwWmZCQnpDdXRmKy80dEhHZ0pzb0cva2t6TUdTRGdJUTRROXVOMDN1aUZ1TjZJQSsyQjNsUlJRbnJuMHR3TG5EQ2c9PQo=",
+                                             "url":  "https://github.com/KelboLive/hype/releases/download/v1.2.2/Hype_1.2.2_x64-setup.exe"
                                          }
                   }
 }
