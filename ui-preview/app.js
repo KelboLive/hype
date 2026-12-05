@@ -1,4 +1,4 @@
-// UI preview only. Nothing here talks to TikTok or OBS yet.
+// Hype dashboard. Talks to the local engine at 127.0.0.1.
 
 // ---------- Screen navigation ----------
 const screens = document.querySelectorAll(".screen");
@@ -17,6 +17,12 @@ function showScreen(id, updateHash = true) {
   }, 0);
   if (target === "settings") setTimeout(() => window.refreshHypeUpdater?.(), 0);
   if (target === "flow") setTimeout(renderFlowState, 0);
+  if (target === "moments") setTimeout(refreshMomentState, 0);
+  if (target !== "flow" && typeof closeCueEditor === "function") closeCueEditor();
+  if (target !== "moments") {
+    if (typeof closeMomentEditor === "function") closeMomentEditor();
+    if (typeof closeMomentPreview === "function") closeMomentPreview();
+  }
   setTimeout(syncConsoleSubscription, 0);
 }
 
@@ -491,10 +497,6 @@ async function flushRules() {
   rulesDirty = true;
   clearTimeout(saveTimer);
   await writeRules();
-}
-
-function iconForEvent(event) {
-  return (EVENT_META[event] || EVENT_META.gift).icon;
 }
 
 function ruleSubtitle(rule) {
@@ -2137,11 +2139,6 @@ function labText() {
   const input = document.getElementById("lab-text");
   const value = input && input.value.trim();
   return value || "Hey everyone, welcome in. I am really glad you are here tonight.";
-}
-
-function setLabStatus(text) {
-  const status = document.getElementById("lab-status");
-  if (status) status.textContent = text;
 }
 
 function engineVoiceRows() {
@@ -3820,12 +3817,19 @@ document.getElementById("moment-preview")?.addEventListener("click", event => {
 document.getElementById("moment-upload")?.addEventListener("click", () => document.getElementById("moment-upload-input").click());
 document.getElementById("moment-upload-input")?.addEventListener("change", event => uploadMomentClip(event.target.files[0]));
 
-loadMoments();
-setInterval(async () => {
+async function refreshMomentState() {
   try {
     const response = await fetch("/api/moments/state", { cache: "no-store" });
     if (response.ok) applyMomentState(await response.json());
-  } catch (error) { /* engine offline */ }
+  } catch (error) {
+    // The engine is offline.
+  }
+}
+
+loadMoments();
+setInterval(() => {
+  if (!document.getElementById("screen-moments")?.classList.contains("active")) return;
+  refreshMomentState();
 }, 5000);
 
 // ---------- Command palette ----------
@@ -4195,10 +4199,6 @@ document.getElementById("welcome-play").addEventListener("click", event => {
 // handleWelcomeEvent("new" | "returning" | "follower" | "firstchat", viewer)
 const welcomedUsers = new Set();
 let lastWelcomeAt = 0;
-
-function effectiveWelcomeLabel(voiceOn) {
-  return voiceOn ? "voice" : "off";
-}
 
 function addRecentWelcome(user, audience, label) {
   const list = document.querySelector(".welcome-recent");

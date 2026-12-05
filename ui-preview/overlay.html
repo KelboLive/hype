@@ -894,7 +894,9 @@
     }
   }
 
-  setInterval(renderFlowWidget, 1000);
+  setInterval(() => {
+    if (flowNext) renderFlowWidget();
+  }, 1000);
 
   async function loadGoal() {
     try {

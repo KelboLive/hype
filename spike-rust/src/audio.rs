@@ -269,14 +269,15 @@ pub fn play_wav_on_device(
 
     let host = rodio::cpal::default_host();
     let mut selected = None;
-    if requested_device != DEVICE_DEFAULT && !requested_device.trim().is_empty() {
-        if let Ok(devices) = host.output_devices() {
-            for device in devices {
-                let matches = device_name(&device).eq_ignore_ascii_case(requested_device);
-                if matches {
-                    selected = Some(device);
-                    break;
-                }
+    if requested_device != DEVICE_DEFAULT
+        && !requested_device.trim().is_empty()
+        && let Ok(devices) = host.output_devices()
+    {
+        for device in devices {
+            let matches = device_name(&device).eq_ignore_ascii_case(requested_device);
+            if matches {
+                selected = Some(device);
+                break;
             }
         }
     }
@@ -284,7 +285,7 @@ pub fn play_wav_on_device(
         selected = host.default_output_device();
     }
     let device = selected.ok_or_else(|| "No audio output device found".to_string())?;
-    let mut sink = rodio::DeviceSinkBuilder::from_device(rodio::Device::from(device))
+    let mut sink = rodio::DeviceSinkBuilder::from_device(device)
         .map_err(|error| error.to_string())?
         .open_sink_or_fallback()
         .map_err(|error| error.to_string())?;

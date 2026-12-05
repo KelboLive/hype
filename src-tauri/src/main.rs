@@ -70,14 +70,13 @@ fn stop_dashboard(app: &tauri::AppHandle) {
         if let Ok(output) = Command::new("tasklist")
             .args(["/FI", "IMAGENAME eq hype-dashboard.exe", "/NH"])
             .output()
+            && String::from_utf8_lossy(&output.stdout).contains("hype-dashboard.exe")
         {
-            if String::from_utf8_lossy(&output.stdout).contains("hype-dashboard.exe") {
-                let _ = Command::new("taskkill")
-                    .args(["/IM", "hype-dashboard.exe", "/F"])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
-            }
+            let _ = Command::new("taskkill")
+                .args(["/IM", "hype-dashboard.exe", "/F"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
         }
     }
 }

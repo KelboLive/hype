@@ -186,13 +186,13 @@ Keep that key secret and back it up. If it is lost, already-installed copies can
 Publish a release:
 
 ```powershell
-gh release create v1.2.2 `
-  target/release/bundle/nsis/Hype_1.2.2_x64-setup.exe `
-  target/release/bundle/nsis/Hype_1.2.2_x64-setup.exe.sig `
-  --title "Hype 1.2.2" --notes "What changed"
+gh release create v1.2.3 `
+  target/release/bundle/nsis/Hype_1.2.3_x64-setup.exe `
+  target/release/bundle/nsis/Hype_1.2.3_x64-setup.exe.sig `
+  --title "Hype 1.2.3" --notes "What changed"
 
 .\publish-update.ps1 -Notes "What changed" `
-  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v1.2.2
+  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v1.2.3
 ```
 
 Commit `latest.json`. The app reads:

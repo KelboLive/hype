@@ -260,6 +260,13 @@
     if (videoCache.size > 4) {
       for (const [key, value] of videoCache) {
         if (key !== url && !content.contains(value)) {
+          try {
+            value.pause();
+            value.removeAttribute("src");
+            value.load();
+          } catch (error) {
+            // Already detached.
+          }
           videoCache.delete(key);
           break;
         }
@@ -335,15 +342,16 @@
 
   function enqueue(moment) {
     if (!moment) return;
-    preload(moment);
     if (moment.queue === "skip" && (active || queue.length)) return;
     if (moment.queue === "interrupt") {
       stopActive();
       queue = [];
+      preload(moment);
       play(moment);
       return;
     }
     if (queue.length >= 2) return;
+    preload(moment);
     queue.push(moment);
     pump();
   }

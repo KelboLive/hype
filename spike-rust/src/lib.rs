@@ -735,9 +735,7 @@ fn cue_due(
             let next = match rt.next_at {
                 Some(next) => next,
                 None => {
-                    let next = if now < base {
-                        base
-                    } else if now <= base + grace {
+                    let next = if now <= base + grace {
                         base
                     } else {
                         now + every
@@ -818,9 +816,7 @@ fn next_cue(
                 let every = cue.trigger.every_minutes.max(1) as i64 * 60_000;
                 let base = anchor + cue.trigger.after_minutes as i64 * 60_000;
                 status.next_at.unwrap_or_else(|| {
-                    if now < base {
-                        base
-                    } else if now <= base + cue.conditions.grace_seconds.max(1) as i64 * 1000 {
+                    if now <= base + cue.conditions.grace_seconds.max(1) as i64 * 1000 {
                         base
                     } else {
                         now + every
@@ -835,7 +831,7 @@ fn next_cue(
                     Some(value) => value,
                     None => continue,
                 };
-                let at = if status.clock_key == key {
+                if status.clock_key == key {
                     match clock_target(&cue.trigger.time, now, 1) {
                         Some((at, _)) => at,
                         None => continue,
@@ -847,8 +843,7 @@ fn next_cue(
                         Some((at, _)) => at,
                         None => continue,
                     }
-                };
-                at
+                }
             }
             "end" => {
                 if status.fired || live || offline_at <= 0 {
@@ -1106,7 +1101,7 @@ impl SeenMessages {
 }
 
 struct ClientHandle {
-    tx: mpsc::UnboundedSender<String>,
+    tx: mpsc::Sender<String>,
     console: bool,
     moment: bool,
 }
@@ -1153,6 +1148,7 @@ struct AppState {
     last_like: Mutex<HashMap<String, Instant>>,
     connected_at: AtomicI64,
     last_status_broadcast: AtomicI64,
+    flow_last_broadcast: AtomicI64,
     next_client: AtomicU64,
 }
 
@@ -1232,6 +1228,7 @@ impl AppState {
             last_like: Mutex::new(HashMap::new()),
             connected_at: AtomicI64::new(0),
             last_status_broadcast: AtomicI64::new(0),
+            flow_last_broadcast: AtomicI64::new(0),
             next_client: AtomicU64::new(0),
         })
     }
@@ -1257,7 +1254,12 @@ impl AppState {
     fn broadcast_all(&self, value: &Value) {
         let text = value.to_string();
         let mut clients = self.clients.lock().unwrap();
-        clients.retain(|_, client| client.tx.send(text.clone()).is_ok());
+        clients.retain(|_, client| {
+            !matches!(
+                client.tx.try_send(text.clone()),
+                Err(mpsc::error::TrySendError::Closed(_))
+            )
+        });
     }
 
     fn broadcast_status(&self) {
@@ -1279,11 +1281,10 @@ impl AppState {
         let text = json!({ "type": "event", "event": event }).to_string();
         let mut clients = self.clients.lock().unwrap();
         clients.retain(|_, client| {
-            if client.console {
-                client.tx.send(text.clone()).is_ok()
-            } else {
-                true
+            if !client.console {
+                return true;
             }
+            client.tx.try_send(text.clone()).is_ok()
         });
     }
 
@@ -1401,19 +1402,18 @@ impl AppState {
             return;
         }
 
-        if event_type == "follow" {
-            if let Some(unique_id) = event
+        if event_type == "follow"
+            && let Some(unique_id) = event
                 .get("user")
                 .and_then(|user| user.get("uniqueId"))
                 .and_then(Value::as_str)
-            {
-                if !unique_id.is_empty() {
-                    self.followers
-                        .lock()
-                        .unwrap()
-                        .insert(unique_id.to_string());
-                }
+            && !unique_id.is_empty()
+        {
+            let mut followers = self.followers.lock().unwrap();
+            if followers.len() > 25_000 {
+                followers.clear();
             }
+            followers.insert(unique_id.to_string());
         }
 
         let mut rules: Vec<Rule> = self
@@ -1638,10 +1638,10 @@ impl AppState {
         let key = format!("{}:{}", rule.id, suffix);
         let now = Instant::now();
         let mut cooldowns = self.cooldowns.lock().unwrap();
-        if let Some(last) = cooldowns.get(&key) {
-            if now.duration_since(*last) < Duration::from_secs(seconds) {
-                return false;
-            }
+        if let Some(last) = cooldowns.get(&key)
+            && now.duration_since(*last) < Duration::from_secs(seconds)
+        {
+            return false;
         }
         if cooldowns.len() > 5000 {
             cooldowns.clear();
@@ -1702,6 +1702,15 @@ impl AppState {
         }
     }
 
+    fn broadcast_flow_state(&self, force: bool) {
+        let now = now_ms();
+        let last = self.flow_last_broadcast.load(Ordering::Relaxed);
+        if force || now - last >= 15_000 {
+            self.flow_last_broadcast.store(now, Ordering::Relaxed);
+            self.broadcast_all(&self.flow_state_json());
+        }
+    }
+
     fn tick_flows(self: &Arc<Self>) {
         let (live, started_at, viewers) = {
             let status = self.status.lock().unwrap();
@@ -1711,27 +1720,28 @@ impl AppState {
                 status.viewers,
             )
         };
-        let features = self.features.lock().unwrap().clone();
-        if !features.flow {
-            self.broadcast_all(&self.flow_state_json());
+        if !self.features.lock().unwrap().flow {
+            self.broadcast_flow_state(false);
             return;
         }
-        let set = self.flows.lock().unwrap().clone();
-        let active = match set
-            .flows
-            .iter()
-            .find(|flow| flow.id == set.active_flow_id)
-        {
-            Some(flow) => flow.clone(),
-            None => return,
-        };
-        if !active.enabled {
-            self.broadcast_all(&self.flow_state_json());
-            return;
-        }
+
         let now = now_ms();
         let mut due: Vec<Cue> = Vec::new();
         {
+            let set = self.flows.lock().unwrap();
+            let active = match set
+                .flows
+                .iter()
+                .find(|flow| flow.id == set.active_flow_id)
+            {
+                Some(flow) if flow.enabled => flow,
+                _ => {
+                    drop(set);
+                    self.broadcast_flow_state(false);
+                    return;
+                }
+            };
+
             let mut rt = self.flow_runtime.lock().unwrap();
             if live {
                 let anchor = if started_at > 0 {
@@ -1764,8 +1774,7 @@ impl AppState {
                 if !cue.enabled || cue.trigger.kind == "manual" {
                     continue;
                 }
-                let key = cue.id.clone();
-                let entry = rt.cues.entry(key).or_default();
+                let entry = rt.cues.entry(cue.id.clone()).or_default();
                 if cue_due(cue, entry, now, live, anchor, offline_at) {
                     entry.runs += 1;
                     rt.last_cue = cue.name.clone();
@@ -1775,6 +1784,7 @@ impl AppState {
             }
         }
 
+        let fired = !due.is_empty();
         for cue in due {
             let minutes = if started_at > 0 {
                 ((now - started_at) / 60_000).max(0)
@@ -1790,8 +1800,7 @@ impl AppState {
             });
             self.fire_cue(&cue, &event);
         }
-
-        self.broadcast_all(&self.flow_state_json());
+        self.broadcast_flow_state(fired);
     }
 
     fn run_cue_manual(self: &Arc<Self>, id: &str, test: bool) -> Result<(), String> {
@@ -1926,8 +1935,8 @@ impl AppState {
     }
 
     fn moment_state_json(&self) -> Value {
-        let status = self.status.lock().unwrap().clone();
-        let features = self.features.lock().unwrap().clone();
+        let live = self.status.lock().unwrap().state == "live";
+        let moments_enabled = self.features.lock().unwrap().moments;
         let (enabled, volume, fit) = {
             let set = self.moments.lock().unwrap();
             (set.enabled, set.volume, set.fit.clone())
@@ -1945,11 +1954,11 @@ impl AppState {
         };
         json!({
             "type": "moment-state",
-            "enabled": enabled && features.moments,
+            "enabled": enabled && moments_enabled,
             "volume": volume,
             "fit": fit,
             "sourceConnected": self.moment_source_count(),
-            "live": status.state == "live",
+            "live": live,
             "follows": follows,
             "shares": shares,
             "likes": likes,
@@ -2068,6 +2077,9 @@ impl AppState {
     }
 
     fn check_follow_moment(&self) {
+        if !self.features.lock().unwrap().moments {
+            return;
+        }
         self.ensure_moment_stream();
         let value = {
             let mut rt = self.moment_runtime.lock().unwrap();
@@ -2078,6 +2090,9 @@ impl AppState {
     }
 
     fn check_share_moment(&self) {
+        if !self.features.lock().unwrap().moments {
+            return;
+        }
         self.ensure_moment_stream();
         let value = {
             let mut rt = self.moment_runtime.lock().unwrap();
@@ -2088,7 +2103,7 @@ impl AppState {
     }
 
     fn check_like_moment(&self, total: i64) {
-        if total <= 0 {
+        if total <= 0 || !self.features.lock().unwrap().moments {
             return;
         }
         self.ensure_moment_stream();
@@ -2533,7 +2548,13 @@ fn handle_chat(state: &Arc<AppState>, message: WebcastChatMessage) -> bool {
     }
 
     let key = format!("{}:{}", state.username, unique_id);
-    let first_chat = state.seen_chats.lock().unwrap().insert(key.clone());
+    let first_chat = {
+        let mut seen = state.seen_chats.lock().unwrap();
+        if seen.len() > 50_000 {
+            seen.clear();
+        }
+        seen.insert(key.clone())
+    };
     let visits = state
         .history
         .lock()
@@ -2593,7 +2614,13 @@ fn handle_join(state: &Arc<AppState>, message: WebcastMemberMessage) -> bool {
         .map(|user| user.nickname.clone())
         .unwrap_or_default();
     let key = format!("{}:{}", state.username, unique_id);
-    let first_join = state.seen_joins.lock().unwrap().insert(key.clone());
+    let first_join = {
+        let mut seen = state.seen_joins.lock().unwrap();
+        if seen.len() > 50_000 {
+            seen.clear();
+        }
+        seen.insert(key.clone())
+    };
     let (returning, visits) = state.note_history(key, nickname, first_join);
 
     let user_full = user_json_full(message.user.as_ref());
@@ -3236,10 +3263,11 @@ async fn api_sounds_delete(
             .into_response();
     };
 
-    if let Some(file) = record.get("file").and_then(Value::as_str) {
-        if !file.contains('/') && !file.contains('\\') {
-            let _ = tokio::fs::remove_file(state.sounds_dir.join(file)).await;
-        }
+    if let Some(file) = record.get("file").and_then(Value::as_str)
+        && !file.contains('/')
+        && !file.contains('\\')
+    {
+        let _ = tokio::fs::remove_file(state.sounds_dir.join(file)).await;
     }
     let list = state.sounds.lock().unwrap().clone();
     if let Err(error) = save_sounds_index(&state.sounds_dir, &list) {
@@ -4061,7 +4089,7 @@ async fn ws_handler(
 
 async fn handle_socket(socket: WebSocket, state: Arc<AppState>) {
     let (mut sink, mut stream) = socket.split();
-    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+    let (tx, mut rx) = mpsc::channel::<String>(256);
     let id = state.next_client_id();
 
     {
@@ -4076,8 +4104,8 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>) {
         );
     }
 
-    let _ = tx.send(state.status_json().to_string());
-    let _ = tx.send(state.stats_json().to_string());
+    let _ = tx.try_send(state.status_json().to_string());
+    let _ = tx.try_send(state.stats_json().to_string());
 
     let writer = tokio::spawn(async move {
         while let Some(text) = rx.recv().await {
@@ -4125,7 +4153,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>) {
             if let Some(events) = snapshot {
                 let _ = client
                     .tx
-                    .send(json!({ "type": "snapshot", "events": events }).to_string());
+                    .try_send(json!({ "type": "snapshot", "events": events }).to_string());
             }
         }
     }
