@@ -37,6 +37,7 @@
   .standalone-widget .widget-remove { display: none !important; }
   .standalone-widget .w-title { font-size: 5.5cqw; margin-bottom: 2.8cqw; }
   .standalone-widget .w-sub { font-size: 6cqw; margin-top: 2.8cqw; }
+  .standalone-widget .flow-next-name { font-size: 7cqw; font-weight: 700; }
   .standalone-widget .w-line { gap: 3.6cqw; }
   .standalone-widget .w-avatar {
     width: 11cqw;
@@ -164,7 +165,8 @@
     likers: new Map(),
     likes: 0,
     goal: 50000,
-    viewers: 0
+    viewers: 0,
+    flowNext: null
   };
 
   const ICONS = {
@@ -184,7 +186,8 @@
     "top-liker": "Top liker",
     "viewer-count": "Viewers",
     "alert-area": "",
-    "effects": "Effects"
+    "effects": "Effects",
+    "flow": "Next up"
   };
 
   function initial(name) {
@@ -233,7 +236,8 @@
     "gift-feed": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>',
     "top-gifter": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l4.5 3.5L12 4l4.5 6.5L21 7l-2 11H5L3 7z"/></svg>',
     "top-liker": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21.2l8.8-8.8a5.5 5.5 0 0 0 0-7.8z"/></svg>',
-    "viewer-count": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
+    "viewer-count": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+    "flow": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>'
   };
 
   function formatNumber(value) {
@@ -324,6 +328,21 @@
       body.innerHTML = '<div class="viewer-line"><span class="viewer-value"></span><span class="viewer-label">watching</span></div>';
       body.querySelector(".viewer-value").textContent = formatNumber(state.viewers);
       widget.classList.toggle("is-empty", state.viewers === 0);
+    } else if (type === "flow") {
+      const next = state.flowNext;
+      if (!next) {
+        body.innerHTML = '<div class="w-sub">No cues scheduled</div>';
+        widget.classList.add("is-empty");
+        return;
+      }
+      const seconds = Math.max(0, Math.round((next.at - Date.now()) / 1000));
+      const label = seconds >= 3600
+        ? Math.floor(seconds / 3600) + "h " + Math.floor((seconds % 3600) / 60) + "m"
+        : Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+      body.innerHTML = '<div class="flow-next-name"></div><div class="w-sub"></div>';
+      body.querySelector(".flow-next-name").textContent = next.name || "Next cue";
+      body.querySelector(".w-sub").textContent = label;
+      widget.classList.remove("is-empty");
     } else if (type === "effects") {
       body.innerHTML = '<div class="w-sub">' + (state.gifts.length ? "Gift burst ready" : "Waiting for a gift") + '</div>';
     }
@@ -496,6 +515,11 @@
       if (type === "viewer-count") render();
       return;
     }
+    if (message.type === "flow-state") {
+      state.flowNext = message.active && message.next ? message.next : null;
+      if (type === "flow") render();
+      return;
+    }
     if (message.type === "event") {
       ingest(message.event);
       return;
@@ -535,9 +559,25 @@
     }
   }
 
+  async function loadFlowState() {
+    try {
+      const response = await fetch("/api/flow/state", { cache: "no-store" });
+      if (!response.ok) return;
+      const data = await response.json();
+      state.flowNext = data.active && data.next ? data.next : null;
+      if (type === "flow") render();
+    } catch (error) {
+      // The engine will reconnect.
+    }
+  }
+
   body = base(titles[type] ?? "Widget");
   render();
   if (type === "goal-bar") loadGoal();
+  if (type === "flow") {
+    loadFlowState();
+    setInterval(() => { if (state.flowNext) render(); }, 1000);
+  }
   connect();
 })();
 </script>

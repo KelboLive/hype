@@ -36,7 +36,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -62,6 +62,8 @@ pub struct FeatureFlags {
     pub welcomes: bool,
     #[serde(default = "default_true")]
     pub event_replay: bool,
+    #[serde(default = "default_true")]
+    pub flow: bool,
 }
 
 impl Default for FeatureFlags {
@@ -73,6 +75,7 @@ impl Default for FeatureFlags {
             local_voices: true,
             welcomes: true,
             event_replay: true,
+            flow: true,
         }
     }
 }
@@ -91,6 +94,7 @@ pub struct Config {
     pub ui_root: PathBuf,
     pub history_path: PathBuf,
     pub rules_path: PathBuf,
+    pub flows_path: PathBuf,
     pub layout_path: PathBuf,
     pub sounds_dir: PathBuf,
     pub audio_path: PathBuf,
@@ -166,6 +170,212 @@ impl Default for Playback {
     }
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowSet {
+    #[serde(default = "rules_version")]
+    pub version: u32,
+    #[serde(default = "default_flow_id")]
+    pub active_flow_id: String,
+    #[serde(default)]
+    pub flows: Vec<Flow>,
+}
+
+impl Default for FlowSet {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            active_flow_id: "main".into(),
+            flows: vec![default_flow()],
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Flow {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub cues: Vec<Cue>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cue {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub trigger: CueTrigger,
+    #[serde(default)]
+    pub conditions: CueConditions,
+    #[serde(default)]
+    pub actions: Vec<RuleAction>,
+    #[serde(default)]
+    pub playback: Playback,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CueTrigger {
+    #[serde(rename = "type", default)]
+    pub kind: String,
+    #[serde(default)]
+    pub minutes: u32,
+    #[serde(default)]
+    pub every_minutes: u32,
+    #[serde(default)]
+    pub after_minutes: u32,
+    #[serde(default)]
+    pub delay_seconds: u32,
+    #[serde(default)]
+    pub time: String,
+}
+
+impl Default for CueTrigger {
+    fn default() -> Self {
+        Self {
+            kind: "manual".into(),
+            minutes: 0,
+            every_minutes: 20,
+            after_minutes: 0,
+            delay_seconds: 0,
+            time: "21:00".into(),
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CueConditions {
+    #[serde(default = "default_true")]
+    pub live_only: bool,
+    #[serde(default)]
+    pub max_runs: u32,
+    #[serde(default = "default_grace")]
+    pub grace_seconds: u32,
+}
+
+impl Default for CueConditions {
+    fn default() -> Self {
+        Self {
+            live_only: true,
+            max_runs: 0,
+            grace_seconds: 90,
+        }
+    }
+}
+
+fn default_grace() -> u32 {
+    90
+}
+
+fn default_flow_id() -> String {
+    "main".into()
+}
+
+fn cue(id: &str, name: &str, trigger: CueTrigger, actions: Vec<RuleAction>, enabled: bool) -> Cue {
+    Cue {
+        id: id.into(),
+        name: name.into(),
+        enabled,
+        trigger,
+        conditions: CueConditions::default(),
+        actions,
+        playback: Playback::default(),
+    }
+}
+
+fn default_flow() -> Flow {
+    Flow {
+        id: "main".into(),
+        name: "Main show".into(),
+        enabled: true,
+        cues: vec![
+            cue(
+                "follow-reminder",
+                "Follow reminder",
+                CueTrigger {
+                    kind: "interval".into(),
+                    every_minutes: 20,
+                    after_minutes: 5,
+                    ..CueTrigger::default()
+                },
+                vec![rule_action(
+                    "tts",
+                    json!({
+                        "template": "Quick reminder to follow if you are enjoying the stream!",
+                        "voice": "",
+                        "fader": "settings"
+                    }),
+                )],
+                false,
+            ),
+            cue(
+                "hype-check",
+                "Hype check",
+                CueTrigger {
+                    kind: "elapsed".into(),
+                    minutes: 60,
+                    ..CueTrigger::default()
+                },
+                vec![rule_action(
+                    "tts",
+                    json!({
+                        "template": "We are {minutes} minutes in. How is the stream going?",
+                        "voice": "",
+                        "fader": "settings"
+                    }),
+                )],
+                false,
+            ),
+            cue(
+                "stream-thanks",
+                "Thanks for watching",
+                CueTrigger {
+                    kind: "end".into(),
+                    delay_seconds: 10,
+                    ..CueTrigger::default()
+                },
+                vec![rule_action(
+                    "tts",
+                    json!({
+                        "template": "Thanks for watching everyone. See you next time!",
+                        "voice": "",
+                        "fader": "settings"
+                    }),
+                )],
+                false,
+            ),
+        ],
+    }
+}
+
+#[derive(Default)]
+struct FlowRuntime {
+    stream_key: i64,
+    stream_started_at: i64,
+    was_live: bool,
+    offline_at: i64,
+    cues: HashMap<String, CueRuntime>,
+    last_cue: String,
+    last_run_at: i64,
+}
+
+#[derive(Default, Clone)]
+struct CueRuntime {
+    runs: u32,
+    fired: bool,
+    next_at: Option<i64>,
+    clock_key: String,
+}
+
 fn rules_version() -> u32 {
     1
 }
@@ -188,6 +398,216 @@ fn priority_rank(priority: &str) -> u8 {
         "Low" => 0,
         _ => 1,
     }
+}
+
+fn parse_clock(time: &str) -> Option<(u32, u32)> {
+    let mut parts = time.split(':');
+    let hour = parts.next()?.trim().parse::<u32>().ok()?;
+    let minute = parts.next()?.trim().parse::<u32>().ok()?;
+    if hour > 23 || minute > 59 {
+        return None;
+    }
+    Some((hour, minute))
+}
+
+fn clock_target(time: &str, now: i64, day_offset: i64) -> Option<(i64, String)> {
+    use chrono::{Local, TimeZone};
+    let (hour, minute) = parse_clock(time)?;
+    let base = Local.timestamp_millis_opt(now).single()?;
+    let date = base.date_naive() + chrono::Duration::days(day_offset);
+    let naive = date.and_hms_opt(hour, minute, 0)?;
+    let local = Local.from_local_datetime(&naive).earliest()?;
+    Some((
+        local.timestamp_millis(),
+        date.format("%Y-%m-%d").to_string(),
+    ))
+}
+
+fn cue_trigger_label(cue: &Cue) -> String {
+    match cue.trigger.kind.as_str() {
+        "start" => "Stream start".into(),
+        "elapsed" => format!(
+            "Start +{}:{:02}",
+            cue.trigger.minutes / 60,
+            cue.trigger.minutes % 60
+        ),
+        "interval" => format!("Every {} min", cue.trigger.every_minutes.max(1)),
+        "clock" => format!("At {}", cue.trigger.time),
+        "end" => "Stream end".into(),
+        _ => "Manual".into(),
+    }
+}
+
+fn cue_due(
+    cue: &Cue,
+    rt: &mut CueRuntime,
+    now: i64,
+    live: bool,
+    anchor: i64,
+    offline_at: i64,
+) -> bool {
+    if cue.conditions.max_runs > 0 && rt.runs >= cue.conditions.max_runs {
+        return false;
+    }
+    let grace = cue.conditions.grace_seconds.max(1) as i64 * 1000;
+    match cue.trigger.kind.as_str() {
+        "start" | "elapsed" => {
+            if rt.fired || !live || anchor <= 0 {
+                return false;
+            }
+            let target = if cue.trigger.kind == "start" {
+                anchor + cue.trigger.delay_seconds as i64 * 1000
+            } else {
+                anchor + cue.trigger.minutes as i64 * 60_000
+            };
+            if now < target {
+                return false;
+            }
+            rt.fired = true;
+            now <= target + grace
+        }
+        "interval" => {
+            if !live || anchor <= 0 {
+                return false;
+            }
+            let every = cue.trigger.every_minutes.max(1) as i64 * 60_000;
+            let base = anchor + cue.trigger.after_minutes as i64 * 60_000;
+            let next = match rt.next_at {
+                Some(next) => next,
+                None => {
+                    let next = if now < base {
+                        base
+                    } else if now <= base + grace {
+                        base
+                    } else {
+                        now + every
+                    };
+                    rt.next_at = Some(next);
+                    next
+                }
+            };
+            if now < next {
+                return false;
+            }
+            rt.next_at = Some(now + every);
+            now <= next + grace
+        }
+        "clock" => {
+            if !live {
+                return false;
+            }
+            let (target, key) = match clock_target(&cue.trigger.time, now, 0) {
+                Some(value) => value,
+                None => return false,
+            };
+            if rt.clock_key == key || now < target {
+                return false;
+            }
+            rt.clock_key = key;
+            now <= target + grace
+        }
+        "end" => {
+            if rt.fired || live || offline_at <= 0 {
+                return false;
+            }
+            let target = offline_at + cue.trigger.delay_seconds as i64 * 1000;
+            if now < target {
+                return false;
+            }
+            rt.fired = true;
+            now <= target + grace
+        }
+        _ => false,
+    }
+}
+
+fn next_cue(
+    flow: &Flow,
+    rt: &FlowRuntime,
+    now: i64,
+    live: bool,
+    anchor: i64,
+    offline_at: i64,
+) -> Option<(String, String, i64, String)> {
+    let mut best: Option<(String, String, i64, String)> = None;
+    for cue in &flow.cues {
+        if !cue.enabled || cue.trigger.kind == "manual" {
+            continue;
+        }
+        let status = rt.cues.get(&cue.id).cloned().unwrap_or_default();
+        if cue.conditions.max_runs > 0 && status.runs >= cue.conditions.max_runs {
+            continue;
+        }
+        let at = match cue.trigger.kind.as_str() {
+            "start" => {
+                if status.fired || !live || anchor <= 0 {
+                    continue;
+                }
+                anchor + cue.trigger.delay_seconds as i64 * 1000
+            }
+            "elapsed" => {
+                if status.fired || !live || anchor <= 0 {
+                    continue;
+                }
+                anchor + cue.trigger.minutes as i64 * 60_000
+            }
+            "interval" => {
+                if !live || anchor <= 0 {
+                    continue;
+                }
+                let every = cue.trigger.every_minutes.max(1) as i64 * 60_000;
+                let base = anchor + cue.trigger.after_minutes as i64 * 60_000;
+                status.next_at.unwrap_or_else(|| {
+                    if now < base {
+                        base
+                    } else if now <= base + cue.conditions.grace_seconds.max(1) as i64 * 1000 {
+                        base
+                    } else {
+                        now + every
+                    }
+                })
+            }
+            "clock" => {
+                if !live {
+                    continue;
+                }
+                let (today, key) = match clock_target(&cue.trigger.time, now, 0) {
+                    Some(value) => value,
+                    None => continue,
+                };
+                let at = if status.clock_key == key {
+                    match clock_target(&cue.trigger.time, now, 1) {
+                        Some((at, _)) => at,
+                        None => continue,
+                    }
+                } else if today >= now - 90_000 {
+                    today
+                } else {
+                    match clock_target(&cue.trigger.time, now, 1) {
+                        Some((at, _)) => at,
+                        None => continue,
+                    }
+                };
+                at
+            }
+            "end" => {
+                if status.fired || live || offline_at <= 0 {
+                    continue;
+                }
+                offline_at + cue.trigger.delay_seconds as i64 * 1000
+            }
+            _ => continue,
+        };
+        if best.as_ref().map(|item| at < item.2).unwrap_or(true) {
+            best = Some((
+                cue.id.clone(),
+                cue.name.clone(),
+                at,
+                cue_trigger_label(cue),
+            ));
+        }
+    }
+    best
 }
 
 fn rule_action(kind: &str, config: Value) -> RuleAction {
@@ -276,6 +696,28 @@ fn load_rule_set(path: &Path) -> RuleSet {
 }
 
 fn save_rule_set(path: &Path, set: &RuleSet) -> std::io::Result<()> {
+    let text = serde_json::to_string_pretty(set)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, text)
+}
+
+fn load_flow_set(path: &Path) -> FlowSet {
+    let loaded = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<FlowSet>(&text).ok());
+    match loaded {
+        Some(set) if !set.flows.is_empty() => set,
+        _ => {
+            let set = FlowSet::default();
+            let _ = save_flow_set(path, &set);
+            set
+        }
+    }
+}
+
+fn save_flow_set(path: &Path, set: &FlowSet) -> std::io::Result<()> {
     let text = serde_json::to_string_pretty(set)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -375,6 +817,9 @@ struct AppState {
     history_path: PathBuf,
     rules_path: PathBuf,
     rules: Mutex<Vec<Rule>>,
+    flows_path: PathBuf,
+    flows: Mutex<FlowSet>,
+    flow_runtime: Mutex<FlowRuntime>,
     layout_path: PathBuf,
     layout: Mutex<Value>,
     sounds_dir: PathBuf,
@@ -413,6 +858,7 @@ impl AppState {
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
         let rules = load_rule_set(&config.rules_path).rules;
+        let flows = load_flow_set(&config.flows_path);
         let layout = std::fs::read_to_string(&config.layout_path)
             .ok()
             .and_then(|text| serde_json::from_str::<Value>(&text).ok())
@@ -434,6 +880,9 @@ impl AppState {
             history_path: config.history_path.clone(),
             rules_path: config.rules_path.clone(),
             rules: Mutex::new(rules),
+            flows_path: config.flows_path.clone(),
+            flows: Mutex::new(flows),
+            flow_runtime: Mutex::new(FlowRuntime::default()),
             layout_path: config.layout_path.clone(),
             layout: Mutex::new(layout),
             sounds_dir: config.sounds_dir.clone(),
@@ -618,6 +1067,12 @@ impl AppState {
         let text = serde_json::to_string_pretty(&flags)?;
         std::fs::write(&self.features_path, text)?;
         *self.features.lock().unwrap() = flags;
+        Ok(())
+    }
+
+    fn replace_flows(&self, set: FlowSet) -> std::io::Result<()> {
+        save_flow_set(&self.flows_path, &set)?;
+        *self.flows.lock().unwrap() = set;
         Ok(())
     }
 
@@ -877,9 +1332,24 @@ impl AppState {
     }
 
     fn fire_rule(self: &Arc<Self>, rule: &Rule, event: &Value) {
+        self.fire_actions(&rule.id, &rule.name, &rule.actions, &rule.playback, event, "rule");
+    }
+
+    fn fire_cue(self: &Arc<Self>, cue: &Cue, event: &Value) {
+        self.fire_actions(&cue.id, &cue.name, &cue.actions, &cue.playback, event, "flow");
+    }
+
+    fn fire_actions(
+        self: &Arc<Self>,
+        id: &str,
+        name: &str,
+        source_actions: &[RuleAction],
+        playback: &Playback,
+        event: &Value,
+        source: &str,
+    ) {
         let features = self.features.lock().unwrap().clone();
-        let actions: Vec<Value> = rule
-            .actions
+        let actions: Vec<Value> = source_actions
             .iter()
             .filter(|action| action.enabled && feature_allows(&features, &action.kind))
             .map(|action| json!({ "type": action.kind, "config": action.config }))
@@ -893,24 +1363,216 @@ impl AppState {
             "type": "rule-run",
             "run": {
                 "id": run_id,
-                "ruleId": rule.id,
-                "ruleName": rule.name,
-                "priority": priority_rank(&rule.playback.priority),
-                "queue": rule.playback.queue,
+                "ruleId": id,
+                "ruleName": name,
+                "source": source,
+                "priority": priority_rank(&playback.priority),
+                "queue": playback.queue,
                 "actions": actions,
                 "context": event
             }
         }));
 
         if features.tts {
-            for action in rule
-                .actions
+            for action in source_actions
                 .iter()
                 .filter(|action| action.enabled && action.kind == "tts")
             {
                 self.spawn_tts(action.config.clone(), event.clone());
             }
         }
+    }
+
+    fn tick_flows(self: &Arc<Self>) {
+        let (live, started_at, viewers) = {
+            let status = self.status.lock().unwrap();
+            (
+                status.state == "live",
+                status.started_at.unwrap_or(0),
+                status.viewers,
+            )
+        };
+        let features = self.features.lock().unwrap().clone();
+        if !features.flow {
+            self.broadcast_all(&self.flow_state_json());
+            return;
+        }
+        let set = self.flows.lock().unwrap().clone();
+        let active = match set
+            .flows
+            .iter()
+            .find(|flow| flow.id == set.active_flow_id)
+        {
+            Some(flow) => flow.clone(),
+            None => return,
+        };
+        if !active.enabled {
+            self.broadcast_all(&self.flow_state_json());
+            return;
+        }
+        let now = now_ms();
+        let mut due: Vec<Cue> = Vec::new();
+        {
+            let mut rt = self.flow_runtime.lock().unwrap();
+            if live {
+                let anchor = if started_at > 0 {
+                    started_at
+                } else if rt.stream_key > 0 {
+                    rt.stream_key
+                } else {
+                    now
+                };
+                if rt.stream_key != anchor {
+                    rt.stream_key = anchor;
+                    rt.stream_started_at = anchor;
+                    rt.cues.clear();
+                }
+                rt.was_live = true;
+                rt.offline_at = 0;
+            } else if rt.was_live {
+                rt.was_live = false;
+                rt.offline_at = now;
+            }
+
+            let anchor = if rt.stream_started_at > 0 {
+                rt.stream_started_at
+            } else {
+                started_at
+            };
+            let offline_at = rt.offline_at;
+
+            for cue in &active.cues {
+                if !cue.enabled || cue.trigger.kind == "manual" {
+                    continue;
+                }
+                let key = cue.id.clone();
+                let entry = rt.cues.entry(key).or_default();
+                if cue_due(cue, entry, now, live, anchor, offline_at) {
+                    entry.runs += 1;
+                    rt.last_cue = cue.name.clone();
+                    rt.last_run_at = now;
+                    due.push(cue.clone());
+                }
+            }
+        }
+
+        for cue in due {
+            let minutes = if started_at > 0 {
+                ((now - started_at) / 60_000).max(0)
+            } else {
+                0
+            };
+            let event = json!({
+                "type": "cue",
+                "cue": cue.name,
+                "minutes": minutes,
+                "viewers": viewers,
+                "timestamp": now
+            });
+            self.fire_cue(&cue, &event);
+        }
+
+        self.broadcast_all(&self.flow_state_json());
+    }
+
+    fn run_cue_manual(self: &Arc<Self>, id: &str, test: bool) -> Result<(), String> {
+        let status = self.status.lock().unwrap().clone();
+        let set = self.flows.lock().unwrap().clone();
+        let flow = set
+            .flows
+            .iter()
+            .find(|flow| flow.id == set.active_flow_id)
+            .ok_or_else(|| "No active flow".to_string())?;
+        let cue = flow
+            .cues
+            .iter()
+            .find(|cue| cue.id == id)
+            .cloned()
+            .ok_or_else(|| "Cue not found".to_string())?;
+
+        let live = status.state == "live";
+        if !test && cue.conditions.live_only && !live {
+            return Err("This cue only runs while live".into());
+        }
+
+        let now = now_ms();
+        let minutes = status
+            .started_at
+            .map(|started| ((now - started) / 60_000).max(0))
+            .unwrap_or(0);
+        let event = json!({
+            "type": "cue",
+            "cue": cue.name,
+            "minutes": minutes,
+            "viewers": status.viewers,
+            "timestamp": now
+        });
+        self.fire_cue(&cue, &event);
+
+        if !test {
+            {
+                let mut rt = self.flow_runtime.lock().unwrap();
+                let entry = rt.cues.entry(cue.id.clone()).or_default();
+                entry.runs += 1;
+                rt.last_cue = cue.name.clone();
+                rt.last_run_at = now;
+            }
+            self.broadcast_all(&self.flow_state_json());
+        }
+        Ok(())
+    }
+
+    fn flow_state_json(&self) -> Value {
+        let status = self.status.lock().unwrap().clone();
+        let features = self.features.lock().unwrap().clone();
+        let set = self.flows.lock().unwrap().clone();
+        let rt = self.flow_runtime.lock().unwrap();
+        let now = now_ms();
+        let live = status.state == "live";
+        let anchor = if rt.stream_started_at > 0 {
+            rt.stream_started_at
+        } else {
+            status.started_at.unwrap_or(0)
+        };
+        let minutes = if anchor > 0 {
+            ((now - anchor) / 60_000).max(0)
+        } else {
+            0
+        };
+        let active = set
+            .flows
+            .iter()
+            .find(|flow| flow.id == set.active_flow_id);
+        let next = active
+            .filter(|flow| flow.enabled)
+            .and_then(|flow| next_cue(flow, &rt, now, live, anchor, rt.offline_at))
+            .map(|(id, name, at, label)| {
+                json!({
+                    "id": id,
+                    "name": name,
+                    "at": at,
+                    "inSeconds": ((at - now) / 1000).max(0),
+                    "trigger": label
+                })
+            })
+            .unwrap_or(Value::Null);
+
+        json!({
+            "type": "flow-state",
+            "activeFlowId": set.active_flow_id,
+            "activeFlowName": active.map(|flow| flow.name.clone()).unwrap_or_default(),
+            "active": active.map(|flow| flow.enabled).unwrap_or(false) && features.flow,
+            "live": live,
+            "minutes": minutes,
+            "streamStartedAt": anchor,
+            "next": next,
+            "last": if rt.last_cue.is_empty() {
+                Value::Null
+            } else {
+                json!({ "name": rt.last_cue, "at": rt.last_run_at })
+            },
+            "now": now
+        })
     }
 
     fn spawn_tts(self: &Arc<Self>, config: Value, event: Value) {
@@ -1138,6 +1800,18 @@ fn render_tts_template(template: &str, event: &Value) -> String {
         .get("comment")
         .and_then(Value::as_str)
         .unwrap_or("");
+    let cue = event
+        .get("cue")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let minutes = event
+        .get("minutes")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let viewers = event
+        .get("viewers")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
 
     template
         .replace("{user}", name)
@@ -1145,6 +1819,9 @@ fn render_tts_template(template: &str, event: &Value) -> String {
         .replace("{gift}", gift)
         .replace("{count}", &count.to_string())
         .replace("{comment}", comment)
+        .replace("{cue}", cue)
+        .replace("{minutes}", &minutes.to_string())
+        .replace("{viewers}", &viewers.to_string())
 }
 
 fn handle_chat(state: &Arc<AppState>, message: WebcastChatMessage) -> bool {
@@ -1631,6 +2308,13 @@ async fn stats_loop(state: Arc<AppState>) {
     }
 }
 
+async fn flow_loop(state: Arc<AppState>) {
+    loop {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        state.tick_flows();
+    }
+}
+
 async fn api_status(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let status = state.status.lock().unwrap().clone();
     let counts = state.counts.lock().unwrap().clone();
@@ -2070,6 +2754,60 @@ async fn api_features_put(
     }
 }
 
+async fn api_flow(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let flow = state.flows.lock().unwrap().clone();
+    Json(json!({ "ok": true, "flow": flow, "state": state.flow_state_json() }))
+}
+
+async fn api_flow_put(
+    State(state): State<Arc<AppState>>,
+    Json(set): Json<FlowSet>,
+) -> Response {
+    match state.replace_flows(set.clone()) {
+        Ok(()) => {
+            state.broadcast_all(&json!({ "type": "flow", "flow": set }));
+            state.broadcast_all(&state.flow_state_json());
+            Json(json!({ "ok": true, "flow": set })).into_response()
+        }
+        Err(error) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": error.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn api_flow_state(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    Json(state.flow_state_json())
+}
+
+async fn api_flow_reset(State(state): State<Arc<AppState>>) -> Response {
+    {
+        let mut rt = state.flow_runtime.lock().unwrap();
+        rt.cues.clear();
+        rt.last_cue.clear();
+        rt.last_run_at = 0;
+    }
+    state.broadcast_all(&state.flow_state_json());
+    Json(json!({ "ok": true })).into_response()
+}
+
+async fn api_flow_run(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<Value>,
+) -> Response {
+    let id = body.get("id").and_then(Value::as_str).unwrap_or("");
+    let test = body.get("test").and_then(Value::as_bool).unwrap_or(false);
+    match state.run_cue_manual(id, test) {
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(error) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": error })),
+        )
+            .into_response(),
+    }
+}
+
 async fn api_audio(State(state): State<Arc<AppState>>) -> Response {
     let settings = state.audio.lock().unwrap().clone();
     let devices = tokio::task::spawn_blocking(audio::output_devices)
@@ -2422,6 +3160,16 @@ pub fn stop_tts() {
     audio::stop_playback();
 }
 
+static FLOW_TRIGGER: OnceLock<mpsc::UnboundedSender<String>> = OnceLock::new();
+
+/// Runs a manual cue by id. Used by the tray menu.
+pub fn trigger_flow_cue(id: &str) -> bool {
+    FLOW_TRIGGER
+        .get()
+        .map(|sender| sender.send(id.to_string()).is_ok())
+        .unwrap_or(false)
+}
+
 pub fn bind(port: u16) -> std::io::Result<std::net::TcpListener> {
     std::net::TcpListener::bind(("127.0.0.1", port))
 }
@@ -2432,6 +3180,19 @@ pub async fn run(config: Config, listener: std::net::TcpListener) -> anyhow::Res
     let address = listener.local_addr()?;
     let state = AppState::new(&config);
 
+    let (flow_tx, mut flow_rx) = mpsc::unbounded_channel::<String>();
+    let _ = FLOW_TRIGGER.set(flow_tx);
+    {
+        let state = state.clone();
+        tokio::spawn(async move {
+            while let Some(id) = flow_rx.recv().await {
+                if let Err(error) = state.run_cue_manual(&id, false) {
+                    eprintln!("[flow] {error}");
+                }
+            }
+        });
+    }
+
     {
         let state = state.clone();
         tokio::spawn(async move { history_loop(state).await });
@@ -2439,6 +3200,10 @@ pub async fn run(config: Config, listener: std::net::TcpListener) -> anyhow::Res
     {
         let state = state.clone();
         tokio::spawn(async move { stats_loop(state).await });
+    }
+    {
+        let state = state.clone();
+        tokio::spawn(async move { flow_loop(state).await });
     }
     {
         let state = state.clone();
@@ -2451,6 +3216,10 @@ pub async fn run(config: Config, listener: std::net::TcpListener) -> anyhow::Res
         .route("/api/rules", get(api_rules).put(api_rules_put))
         .route("/api/rules/test", post(api_rules_test))
         .route("/api/rules/simulate", post(api_rules_simulate))
+        .route("/api/flow", get(api_flow).put(api_flow_put))
+        .route("/api/flow/state", get(api_flow_state))
+        .route("/api/flow/run", post(api_flow_run))
+        .route("/api/flow/reset", post(api_flow_reset))
         .route("/api/layout", get(api_layout).put(api_layout_put))
         .route("/api/sounds", get(api_sounds).post(api_sounds_upload))
         .route("/api/sounds/{id}", delete(api_sounds_delete))

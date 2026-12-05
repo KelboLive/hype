@@ -8,7 +8,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 use tauri::{
-    menu::{Menu, MenuItem, PredefinedMenuItem},
+    menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Manager, RunEvent,
 };
@@ -82,28 +82,54 @@ fn stop_dashboard(app: &tauri::AppHandle) {
     }
 }
 
-fn build_tray(app: &tauri::App) -> tauri::Result<()> {
+fn build_tray(app: &tauri::App, manual_cues: &[(String, String)]) -> tauri::Result<()> {
     let update = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open Hype", true, None::<&str>)?;
     let stop = MenuItem::with_id(app, "stop", "Stop speaking", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&update, &separator, &open, &stop, &quit])?;
+    let menu = Menu::new(app)?;
+    menu.append(&update)?;
+    menu.append(&separator)?;
+    menu.append(&open)?;
+    if !manual_cues.is_empty() {
+        let flow_menu = Submenu::with_id(app, "flow-menu", "Run cue", true)?;
+        for (id, name) in manual_cues {
+            let item = MenuItem::with_id(
+                app,
+                format!("flow-cue:{id}"),
+                name,
+                true,
+                None::<&str>,
+            )?;
+            flow_menu.append(&item)?;
+        }
+        menu.append(&flow_menu)?;
+    }
+    menu.append(&stop)?;
+    menu.append(&quit)?;
 
     let mut builder = TrayIconBuilder::with_id("hype")
         .tooltip("Hype — LIVE toolkit")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "update" => updater::handle_menu(app),
-            "open" => open_dashboard(app),
-            "stop" => stop_tts(),
-            "quit" => {
-                stop_tts();
-                stop_dashboard(app);
-                app.exit(0);
+        .on_menu_event(|app, event| {
+            let id = event.id.as_ref();
+            if let Some(cue) = id.strip_prefix("flow-cue:") {
+                live_toolkit_engine::trigger_flow_cue(cue);
+                return;
             }
-            _ => {}
+            match id {
+                "update" => updater::handle_menu(app),
+                "open" => open_dashboard(app),
+                "stop" => stop_tts(),
+                "quit" => {
+                    stop_tts();
+                    stop_dashboard(app);
+                    app.exit(0);
+                }
+                _ => {}
+            }
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -174,6 +200,7 @@ fn main() {
                 ui_root,
                 history_path,
                 rules_path,
+                flows_path: data_dir.join("flows.json"),
                 layout_path: data_dir.join("layout.json"),
                 sounds_dir: data_dir.join("sounds"),
                 audio_path: data_dir.join("audio.json"),
@@ -201,7 +228,27 @@ fn main() {
             );
             app.manage(updater_state.clone());
 
-            build_tray(app)?;
+            let manual_cues: Vec<(String, String)> =
+                std::fs::read_to_string(data_dir.join("flows.json"))
+                    .ok()
+                    .and_then(|text| {
+                        serde_json::from_str::<live_toolkit_engine::FlowSet>(&text).ok()
+                    })
+                    .map(|set| {
+                        set.flows
+                            .iter()
+                            .find(|flow| flow.id == set.active_flow_id)
+                            .map(|flow| {
+                                flow.cues
+                                    .iter()
+                                    .filter(|cue| cue.enabled && cue.trigger.kind == "manual")
+                                    .map(|cue| (cue.id.clone(), cue.name.clone()))
+                                    .collect()
+                            })
+                            .unwrap_or_default()
+                    })
+                    .unwrap_or_default();
+            build_tray(app, &manual_cues)?;
             tauri::async_runtime::spawn(updater::serve(updater_state.clone()));
             updater::spawn_auto_check(updater_state.clone());
 

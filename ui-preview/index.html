@@ -47,6 +47,7 @@
       <button class="nav-item" data-screen="features"><svg class="icon"><use href="#i-sliders"/></svg><span>Features</span></button>
       <button class="nav-item" data-screen="events"><svg class="icon"><use href="#i-activity"/></svg><span>Events</span></button>
       <button class="nav-item" data-screen="alerts"><svg class="icon"><use href="#i-bell"/></svg><span>Alerts</span></button>
+      <button class="nav-item" data-screen="flow" data-feature-nav="flow"><svg class="icon"><use href="#i-clock"/></svg><span>Flow</span></button>
       <button class="nav-item" data-screen="overlays"><svg class="icon"><use href="#i-layout"/></svg><span>Overlays</span></button>
       <button class="nav-item" data-screen="voices"><svg class="icon"><use href="#i-mic"/></svg><span>Voices</span></button>
       <button class="nav-item" data-screen="viewers"><svg class="icon"><use href="#i-users"/></svg><span>Viewers</span></button>
@@ -442,6 +443,93 @@
       </div>
     </section>
 
+    <!-- FLOW -->
+    <section class="screen" id="screen-flow" data-feature="flow">
+      <div class="page-head">
+        <div>
+          <h1>Flow</h1>
+          <p class="lead" style="margin:0">A run of show for your stream. Cues fire on a timeline, not on a TikTok event.</p>
+        </div>
+        <div class="row" style="gap:10px">
+          <span class="pill" id="flow-next-badge">Next: —</span>
+          <label class="toggle" title="Turn this flow on or off"><input type="checkbox" id="flow-master" checked><i></i></label>
+        </div>
+      </div>
+
+      <div class="split" style="grid-template-columns:300px minmax(0,1fr);align-items:start">
+        <div class="card" style="padding:8px">
+          <div class="card-head" style="padding:8px 8px 4px">
+            <h2 style="margin:0">Flows</h2>
+            <button class="btn sm" id="flow-add" type="button">+ New</button>
+          </div>
+          <div class="flow-list" id="flow-list"></div>
+          <p class="item-sub" style="padding:8px">Presets you can switch between. One flow runs at a time.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 style="margin:0" id="flow-name">Main show</h2>
+              <p class="item-sub" style="margin:4px 0 0" id="flow-summary">Waiting for the engine…</p>
+            </div>
+            <button class="btn sm" id="flow-reset" type="button">Reset this stream</button>
+          </div>
+          <div class="flow-timeline" id="flow-cues"></div>
+          <p class="item-sub" id="flow-empty" hidden>No cues yet. Add one below to build your run of show.</p>
+          <button class="btn btn-dashed" id="flow-cue-add" type="button">+ Add cue</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-editor-overlay" id="flow-editor" hidden>
+      <div class="flow-editor" role="dialog" aria-modal="true" aria-label="Cue editor">
+        <div class="rec-head">
+          <div>
+            <h2 id="cue-editor-title">Edit cue</h2>
+            <p class="muted" style="margin:2px 0 0">Name, timing, then the actions it runs.</p>
+          </div>
+          <button class="icon-btn" id="cue-close" type="button" aria-label="Close">×</button>
+        </div>
+        <div class="flow-editor-body">
+          <div class="field"><label for="cue-name">Cue name</label><input class="input" id="cue-name" autocomplete="off"></div>
+
+          <div class="grid-2" style="margin-top:12px">
+            <div class="field"><label for="cue-trigger">Trigger</label>
+              <select class="select" id="cue-trigger">
+                <option value="start">At stream start</option>
+                <option value="elapsed">After N minutes</option>
+                <option value="interval">Every N minutes</option>
+                <option value="clock">At a clock time</option>
+                <option value="end">At stream end</option>
+                <option value="manual">Manual only</option>
+              </select>
+            </div>
+            <div class="field"><label>Live only</label>
+              <label class="check" style="height:38px"><input type="checkbox" id="cue-live-only" checked>Only run while live</label>
+            </div>
+          </div>
+
+          <div id="cue-trigger-fields" class="flow-trigger-fields"></div>
+
+          <div class="grid-2" style="margin-top:12px">
+            <div class="field"><label for="cue-max-runs">Max runs per stream</label><input class="input" id="cue-max-runs" type="number" min="0" value="0"><span class="item-sub">0 means no limit.</span></div>
+            <div class="field"><label for="cue-grace">Grace period (seconds)</label><input class="input" id="cue-grace" type="number" min="1" value="90"><span class="item-sub">Skip cues missed by more than this.</span></div>
+          </div>
+
+          <div class="row between" style="margin-top:18px">
+            <b>Actions</b>
+            <button class="btn sm" id="cue-action-add" type="button">+ Add action</button>
+          </div>
+          <div class="flow-action-list" id="cue-action-list"></div>
+
+          <div class="row end" style="margin-top:18px">
+            <button class="btn" id="cue-test" type="button">Test cue</button>
+            <button class="btn btn-primary" id="cue-save" type="button">Save cue</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- OVERLAYS -->
     <section class="screen" id="screen-overlays">
       <div class="page-head">
@@ -468,6 +556,7 @@
             <button class="palette-item on-canvas" data-add="top-gifter"><span class="p-dot" style="--c:#a78bfa"></span><span class="p-name">Top gifter</span><span class="added">On canvas</span></button>
             <button class="palette-item" data-add="top-liker"><span class="p-dot" style="--c:#fb7185"></span><span class="p-name">Top liker</span><span class="added">On canvas</span></button>
             <button class="palette-item" data-add="viewer-count"><span class="p-dot" style="--c:#34d399"></span><span class="p-name">Viewer count</span><span class="added">On canvas</span></button>
+            <button class="palette-item" data-add="flow"><span class="p-dot" style="--c:#f59e0b"></span><span class="p-name">Flow next up</span><span class="added">On canvas</span></button>
             <button class="palette-item" data-add="alert-area"><span class="p-dot" style="--c:#fb923c"></span><span class="p-name">Alert area</span><span class="added">On canvas</span></button>
             <button class="palette-item" data-add="effects"><span class="p-dot" style="--c:#818cf8"></span><span class="p-name">Effects</span><span class="added">On canvas</span></button>
             <button class="btn btn-dashed" id="widget-clear" data-tip="Remove every widget and start with a blank canvas. Add widgets one at a time from the list.">Clear canvas</button>

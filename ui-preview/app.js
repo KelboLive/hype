@@ -25,7 +25,8 @@ const FEATURE_DEFS = [
   { id: "tts", name: "Text to speech", desc: "Engine TTS, voices, per-action output and GoXLR routing.", icon: "#i-mic", group: "Core" },
   { id: "localVoices", name: "Local voices", desc: "Download and use Piper or Kokoro voice packs.", icon: "#i-zap", group: "Core" },
   { id: "welcomes", name: "Welcomes", desc: "Spoken greetings for new, returning and following viewers.", icon: "#i-users", group: "Viewers" },
-  { id: "eventReplay", name: "Event replay", desc: "Replay the last minute from the Events console.", icon: "#i-activity", group: "Events" }
+  { id: "eventReplay", name: "Event replay", desc: "Replay the last minute from the Events console.", icon: "#i-activity", group: "Events" },
+  { id: "flow", name: "Flow", desc: "Scheduled run-of-show cues with alerts, sounds and TTS.", icon: "#i-clock", group: "Core" }
 ];
 let featureFlags = {};
 FEATURE_DEFS.forEach(def => { featureFlags[def.id] = true; });
@@ -104,6 +105,12 @@ function applyFeatureFlags() {
   document.querySelectorAll("[data-feature]").forEach(element => {
     element.hidden = !featureEnabled(element.dataset.feature);
   });
+  document.querySelectorAll("[data-feature-nav]").forEach(element => {
+    element.hidden = !featureEnabled(element.dataset.featureNav);
+  });
+  if (!featureEnabled("flow") && document.getElementById("screen-flow")?.classList.contains("active")) {
+    showScreen("home");
+  }
 
   const ttsCard = document.getElementById("goxlr-status")?.closest(".card");
   if (ttsCard) ttsCard.classList.toggle("feature-off-card", !featureEnabled("tts"));
@@ -117,6 +124,8 @@ function applyFeatureFlags() {
 
   const replay = document.getElementById("events-replay");
   if (replay) replay.disabled = !featureEnabled("eventReplay");
+  const flowToggle = document.getElementById("flow-master");
+  if (flowToggle) flowToggle.disabled = !featureEnabled("flow");
 
   if (typeof buildActionMenu === "function") buildActionMenu();
   document.querySelectorAll("#action-list .action-card").forEach(card => {
@@ -1732,7 +1741,8 @@ const NAMES = {
   "top-liker": "Top liker",
   "viewer-count": "Viewer count",
   "alert-area": "Alert area",
-  "effects": "Effects"
+  "effects": "Effects",
+  "flow": "Flow next up"
 };
 
 const TEMPLATES = {
@@ -1743,7 +1753,8 @@ const TEMPLATES = {
   "top-liker": '<div class="w-title">Top liker</div><div class="w-line"><span class="w-avatar">A</span><span>ana</span><span class="w-amount">1,870</span></div>',
   "viewer-count": '<div class="w-title">Viewers</div><div class="w-line"><span>486</span></div>',
   "alert-area": '<div class="w-title">Alert area</div><div class="w-sub">Alerts appear here</div>',
-  "effects": '<div class="w-title">Effects</div><div class="w-sub">Lightning for likes</div>'
+  "effects": '<div class="w-title">Effects</div><div class="w-sub">Lightning for likes</div>',
+  "flow": '<div class="w-title">Next up</div><div class="flow-next-name">Follow reminder</div><div class="w-sub">7:12</div>'
 };
 
 const WIDGET_TIPS = {
@@ -1754,7 +1765,8 @@ const WIDGET_TIPS = {
   "top-liker": "The viewer who has sent the most likes.",
   "viewer-count": "Current number of viewers in the LIVE.",
   "alert-area": "Where gift, follow and share alert art appears.",
-  "effects": "Screen effects such as lightning for likes."
+  "effects": "Screen effects such as lightning for likes.",
+  "flow": "The next scheduled cue and its countdown."
 };
 
 const DEFAULT_POS = {
@@ -1765,7 +1777,8 @@ const DEFAULT_POS = {
   "top-liker": { left: 6, top: 11, width: 46 },
   "viewer-count": { left: 6, top: 11, width: 34 },
   "alert-area": { left: 6, top: 30, width: 58 },
-  "effects": { left: 6, top: 45, width: 50 }
+  "effects": { left: 6, top: 45, width: 50 },
+  "flow": { left: 6, top: 66, width: 52 }
 };
 
 const safeToggle = document.getElementById("safe-zones-toggle");
@@ -2624,12 +2637,492 @@ document.getElementById("goxlr-tts-test").addEventListener("click", event => {
 loadAudioSettings();
 loadVoices();
 
+// ---------- Hype Flow ----------
+let flowSet = { version: 1, activeFlowId: "main", flows: [] };
+let flowState = null;
+let editingCueId = null;
+let cueDraft = null;
+
+const flowListEl = document.getElementById("flow-list");
+const flowCuesEl = document.getElementById("flow-cues");
+const flowNameEl = document.getElementById("flow-name");
+const flowSummaryEl = document.getElementById("flow-summary");
+const flowNextBadge = document.getElementById("flow-next-badge");
+const flowMaster = document.getElementById("flow-master");
+const flowEditor = document.getElementById("flow-editor");
+const cueActionList = document.getElementById("cue-action-list");
+const cueTriggerFields = document.getElementById("cue-trigger-fields");
+
+const FLOW_TRIGGERS = [
+  ["start", "At stream start"],
+  ["elapsed", "After N minutes"],
+  ["interval", "Every N minutes"],
+  ["clock", "At a clock time"],
+  ["end", "At stream end"],
+  ["manual", "Manual only"]
+];
+
+const FLOW_ACTION_TYPES = [
+  ["alert", "Show alert"],
+  ["sound", "Play sound"],
+  ["tts", "Text to speech"],
+  ["wait", "Wait"]
+];
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+function activeFlow() {
+  return (flowSet.flows || []).find(flow => flow.id === flowSet.activeFlowId) || flowSet.flows[0] || null;
+}
+
+function flowCueLabel(cue) {
+  const trigger = cue.trigger || {};
+  if (trigger.type === "start") return "Stream start";
+  if (trigger.type === "elapsed") return "+" + (trigger.minutes || 0) + " min";
+  if (trigger.type === "interval") return "Every " + (trigger.everyMinutes || 1) + " min";
+  if (trigger.type === "clock") return "At " + (trigger.time || "—");
+  if (trigger.type === "end") return "Stream end";
+  return "Manual";
+}
+
+function formatCountdown(seconds) {
+  const value = Math.max(0, Math.round(seconds));
+  if (value >= 3600) {
+    return Math.floor(value / 3600) + "h " + Math.floor((value % 3600) / 60) + "m";
+  }
+  return Math.floor(value / 60) + ":" + String(value % 60).padStart(2, "0");
+}
+
+function renderFlowState() {
+  if (!flowNextBadge) return;
+  if (!flowState || !flowState.active) {
+    flowNextBadge.textContent = flowState && flowState.active === false ? "Flow paused" : "Next: —";
+    flowNextBadge.classList.toggle("off", true);
+    return;
+  }
+  flowNextBadge.classList.toggle("off", false);
+  const next = flowState.next;
+  if (!next) {
+    flowNextBadge.textContent = "Next: —";
+    return;
+  }
+  const seconds = Math.max(0, Math.round((next.at - Date.now()) / 1000));
+  flowNextBadge.textContent = "Next: " + next.name + " · " + formatCountdown(seconds);
+}
+
+function applyFlowState(state) {
+  if (!state) return;
+  flowState = state;
+  renderFlowState();
+}
+
+function flowVoiceOptions(selected) {
+  const options = [["Windows default", ""]];
+  ttsVoices.forEach(name => options.push([name, name]));
+  localVoices
+    .filter(voice => voice.installed && voice.engine !== "sapi" && featureEnabled("localVoices"))
+    .forEach(voice => options.push([(voice.engine === "piper" ? "Piper — " : "Kokoro — ") + voice.name, voice.id]));
+  if (selected && !options.some(option => option[1] === selected)) options.push([selected, selected]);
+  return options.map(([label, value]) => '<option value="' + esc(value) + '"' + (value === selected ? " selected" : "") + ">" + esc(label) + "</option>").join("");
+}
+
+function flowFaderOptions(selected) {
+  const options = [
+    ["Use TTS default", "settings"],
+    ["Default Windows output", "default"],
+    ["Same as fallback output", "same-as-alerts"]
+  ];
+  audioDevices.forEach(device => options.push([device.name, device.name]));
+  if (selected && !options.some(option => option[1] === selected)) options.push([selected, selected]);
+  return options.map(([label, value]) => '<option value="' + esc(value) + '"' + (value === selected ? " selected" : "") + ">" + esc(label) + "</option>").join("");
+}
+
+function defaultCueActionConfig(type) {
+  if (type === "alert") return { layout: "Gift burst", duration: 4, useGiftArt: true, image: "" };
+  if (type === "sound") {
+    const sound = allSounds()[0];
+    return { name: sound ? sound.name : "Card Fan 1", file: sound ? sound.file : "", trim: 3, volume: 80 };
+  }
+  if (type === "tts") return { template: "It's {minutes} minutes into the stream. Quick check-in!", voice: "", fader: "settings" };
+  return { seconds: 1 };
+}
+
+function cueActionConfigHtml(type, config) {
+  if (type === "alert") {
+    const layouts = ["Gift burst", "Spotlight", "Slide in", "Minimal toast"];
+    return '<select class="select" data-k="layout">' + layouts.map(layout => '<option' + (layout === (config.layout || "Gift burst") ? " selected" : "") + ">" + esc(layout) + "</option>").join("") + "</select>" +
+      '<label>Seconds <input class="input" type="number" min="1" max="30" data-k="duration" value="' + Number(config.duration || 4) + '"></label>' +
+      '<label><input type="checkbox" data-k="useGiftArt"' + (config.useGiftArt !== false ? " checked" : "") + '> Use gift art</label>' +
+      '<input type="hidden" data-k="image" value="' + esc(config.image || "") + '">';
+  }
+  if (type === "sound") {
+    const sounds = allSounds();
+    const current = config.name || (sounds[0] && sounds[0].name) || "";
+    const options = sounds.map(sound => '<option value="' + esc(sound.name) + '"' + (sound.name === current ? " selected" : "") + ">" + esc(sound.name) + "</option>").join("");
+    return '<select class="select" data-k="name">' + options + "</select>" +
+      '<label>Trim <input class="input" type="number" min="0" max="30" data-k="trim" value="' + Number(config.trim ?? 3) + '"></label>' +
+      '<label>Volume <input class="input" type="number" min="0" max="100" data-k="volume" value="' + Number(config.volume ?? 80) + '"></label>';
+  }
+  if (type === "tts") {
+    return '<input class="input" data-k="template" style="flex:1;min-width:220px" value="' + esc(config.template || "") + '" placeholder="Say something">' +
+      '<select class="select" data-k="voice">' + flowVoiceOptions(config.voice || "") + "</select>" +
+      '<select class="select" data-k="fader">' + flowFaderOptions(config.fader || "settings") + "</select>";
+  }
+  return '<label>Seconds <input class="input" type="number" min="0" step="0.5" data-k="seconds" value="' + Number(config.seconds ?? 1) + '"></label>';
+}
+
+function addCueActionRow(type = "tts", config = null, enabled = true) {
+  const row = document.createElement("div");
+  row.className = "flow-action";
+  row.dataset.type = type;
+
+  const typeSelect = document.createElement("select");
+  typeSelect.className = "select flow-action-type";
+  FLOW_ACTION_TYPES.forEach(([value, label]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    typeSelect.appendChild(option);
+  });
+  typeSelect.value = type;
+
+  const configBox = document.createElement("div");
+  configBox.className = "flow-action-config";
+  configBox.innerHTML = cueActionConfigHtml(type, config || defaultCueActionConfig(type));
+
+  const toggleLabel = document.createElement("label");
+  toggleLabel.className = "switch-label";
+  toggleLabel.innerHTML = '<span class="toggle"><input type="checkbox" class="flow-action-enabled"' + (enabled !== false ? " checked" : "") + '><i></i></span>';
+  toggleLabel.title = "Enable or disable this action";
+
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "flow-action-x";
+  remove.textContent = "×";
+  remove.setAttribute("aria-label", "Remove action");
+  remove.addEventListener("click", () => row.remove());
+
+  typeSelect.addEventListener("change", () => {
+    row.dataset.type = typeSelect.value;
+    configBox.innerHTML = cueActionConfigHtml(typeSelect.value, defaultCueActionConfig(typeSelect.value));
+  });
+
+  row.append(typeSelect, configBox, toggleLabel, remove);
+  cueActionList.appendChild(row);
+  return row;
+}
+
+function captureCueAction(row) {
+  const type = row.querySelector(".flow-action-type").value;
+  const config = {};
+  row.querySelectorAll("[data-k]").forEach(input => {
+    const key = input.dataset.k;
+    if (input.type === "checkbox") config[key] = input.checked;
+    else if (input.type === "number") config[key] = Number(input.value) || 0;
+    else config[key] = input.value;
+  });
+  if (type === "sound") {
+    const sound = allSounds().find(item => item.name === config.name);
+    if (sound) config.file = sound.file;
+  }
+  return {
+    type,
+    enabled: row.querySelector(".flow-action-enabled").checked,
+    config
+  };
+}
+
+function renderCueActions(actions) {
+  cueActionList.innerHTML = "";
+  (actions || []).forEach(action => addCueActionRow(action.type, action.config, action.enabled));
+}
+
+function renderCueTriggerFields() {
+  const type = document.getElementById("cue-trigger").value;
+  const trigger = (cueDraft && cueDraft.trigger) || {};
+  let html = "";
+  if (type === "start" || type === "end") {
+    html = '<div class="field"><label>Delay (seconds)</label><input class="input" type="number" min="0" data-k="delaySeconds" value="' + Number(trigger.delaySeconds ?? (type === "end" ? 10 : 0)) + '"></div>';
+  } else if (type === "elapsed") {
+    html = '<div class="field"><label>Minutes after start</label><input class="input" type="number" min="1" data-k="minutes" value="' + Number(trigger.minutes || 30) + '"></div>';
+  } else if (type === "interval") {
+    html = '<div class="field"><label>Every (minutes)</label><input class="input" type="number" min="1" data-k="everyMinutes" value="' + Number(trigger.everyMinutes || 20) + '"></div>' +
+      '<div class="field"><label>Start after (minutes)</label><input class="input" type="number" min="0" data-k="afterMinutes" value="' + Number(trigger.afterMinutes || 0) + '"></div>';
+  } else if (type === "clock") {
+    html = '<div class="field"><label>Time of day</label><input class="input" type="time" data-k="time" value="' + esc(trigger.time || "21:00") + '"></div>';
+  }
+  cueTriggerFields.innerHTML = html;
+}
+
+function openCueEditor(cue) {
+  editingCueId = cue ? cue.id : null;
+  cueDraft = cue ? JSON.parse(JSON.stringify(cue)) : {
+    id: "cue-" + Date.now().toString(36),
+    name: "New cue",
+    enabled: true,
+    trigger: { type: "manual", minutes: 0, everyMinutes: 20, afterMinutes: 0, delaySeconds: 0, time: "21:00" },
+    conditions: { liveOnly: true, maxRuns: 0, graceSeconds: 90 },
+    actions: [],
+    playback: { queue: "Wait in line", priority: "Normal" }
+  };
+  document.getElementById("cue-editor-title").textContent = cue ? "Edit cue" : "New cue";
+  document.getElementById("cue-name").value = cueDraft.name || "";
+  document.getElementById("cue-trigger").value = (cueDraft.trigger && cueDraft.trigger.type) || "manual";
+  document.getElementById("cue-max-runs").value = String(cueDraft.conditions.maxRuns || 0);
+  document.getElementById("cue-grace").value = String(cueDraft.conditions.graceSeconds || 90);
+  document.getElementById("cue-live-only").checked = cueDraft.conditions.liveOnly !== false;
+  renderCueTriggerFields();
+  renderCueActions(cueDraft.actions);
+  flowEditor.hidden = false;
+}
+
+function closeCueEditor() {
+  flowEditor.hidden = true;
+  editingCueId = null;
+  cueDraft = null;
+}
+
+function captureCue() {
+  const triggerType = document.getElementById("cue-trigger").value;
+  const trigger = { type: triggerType, minutes: 0, everyMinutes: 20, afterMinutes: 0, delaySeconds: 0, time: "21:00" };
+  cueTriggerFields.querySelectorAll("[data-k]").forEach(input => {
+    trigger[input.dataset.k] = input.type === "number" ? Number(input.value) || 0 : input.value;
+  });
+  return {
+    id: cueDraft.id,
+    name: document.getElementById("cue-name").value.trim() || "Untitled cue",
+    enabled: cueDraft.enabled !== false,
+    trigger,
+    conditions: {
+      liveOnly: document.getElementById("cue-live-only").checked,
+      maxRuns: Number(document.getElementById("cue-max-runs").value) || 0,
+      graceSeconds: Math.max(1, Number(document.getElementById("cue-grace").value) || 90)
+    },
+    actions: [...cueActionList.querySelectorAll(".flow-action")].map(captureCueAction),
+    playback: cueDraft.playback || { queue: "Wait in line", priority: "Normal" }
+  };
+}
+
+async function commitCue(close = true) {
+  const flow = activeFlow();
+  if (!flow) return null;
+  const cue = captureCue();
+  const index = flow.cues.findIndex(item => item.id === cue.id);
+  if (index >= 0) flow.cues[index] = cue;
+  else flow.cues.push(cue);
+  if (close) closeCueEditor();
+  await saveFlow();
+  return cue;
+}
+
+async function saveFlow() {
+  try {
+    const response = await fetch("/api/flow", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(flowSet)
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const data = await response.json();
+    if (data.flow) flowSet = data.flow;
+  } catch (error) {
+    toast("Could not save the flow: " + error.message);
+  }
+  renderFlow();
+}
+
+function renderFlow() {
+  if (!flowListEl) return;
+  flowListEl.innerHTML = "";
+  flowSet.flows.forEach(flow => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "flow-list-item" + (flow.id === flowSet.activeFlowId ? " active" : "");
+    button.innerHTML = '<span class="flow-list-dot"></span><span><b>' + esc(flow.name || "Untitled flow") + "</b><small>" + flow.cues.length + " cue" + (flow.cues.length === 1 ? "" : "s") + "</small></span>";
+    button.addEventListener("click", async () => {
+      flowSet.activeFlowId = flow.id;
+      renderFlow();
+      await saveFlow();
+    });
+    flowListEl.appendChild(button);
+  });
+
+  const flow = activeFlow();
+  const enabled = flow ? flow.enabled !== false : false;
+  flowMaster.checked = enabled;
+  flowNameEl.textContent = flow ? flow.name : "No flow";
+  const cueCount = flow ? flow.cues.length : 0;
+  const activeCount = flow ? flow.cues.filter(cue => cue.enabled).length : 0;
+  flowSummaryEl.textContent = flow ? cueCount + " cue" + (cueCount === 1 ? "" : "s") + " · " + activeCount + " enabled" + (flowState && flowState.next ? " · next " + flowState.next.name : "") : "Waiting for the engine…";
+  flowCuesEl.innerHTML = "";
+
+  if (!flow) {
+    document.getElementById("flow-empty").hidden = false;
+    return;
+  }
+
+  document.getElementById("flow-empty").hidden = flow.cues.length > 0;
+  flow.cues.forEach(cue => {
+    const card = document.createElement("div");
+    card.className = "flow-cue" + (cue.enabled ? "" : " is-off");
+
+    const when = document.createElement("span");
+    when.className = "flow-cue-time";
+    when.textContent = flowCueLabel(cue);
+
+    const main = document.createElement("div");
+    main.className = "flow-cue-main";
+    const title = document.createElement("b");
+    title.textContent = cue.name || "Untitled cue";
+    const sub = document.createElement("small");
+    sub.textContent = cue.actions.length + " action" + (cue.actions.length === 1 ? "" : "s") + (cue.conditions.liveOnly ? " · live only" : "");
+
+    const buttons = document.createElement("div");
+    buttons.className = "flow-cue-buttons";
+    const toggle = document.createElement("label");
+    toggle.className = "toggle";
+    toggle.title = "Enable or disable this cue";
+    toggle.innerHTML = '<input type="checkbox"' + (cue.enabled ? " checked" : "") + '><i></i>';
+    const toggleInput = toggle.querySelector("input");
+    toggleInput.addEventListener("change", async () => {
+      cue.enabled = toggleInput.checked;
+      renderFlow();
+      await saveFlow();
+    });
+
+    const run = document.createElement("button");
+    run.type = "button";
+    run.className = "btn";
+    run.textContent = "Run";
+    run.addEventListener("click", async () => {
+      try {
+        const response = await fetch("/api/flow/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: cue.id })
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data || !data.ok) throw new Error((data && data.error) || "HTTP " + response.status);
+        toast("Ran " + cue.name);
+      } catch (error) {
+        toast("Could not run the cue: " + error.message);
+      }
+    });
+
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "btn";
+    edit.textContent = "Edit";
+    edit.addEventListener("click", () => openCueEditor(cue));
+
+    const duplicate = document.createElement("button");
+    duplicate.type = "button";
+    duplicate.className = "btn";
+    duplicate.textContent = "Duplicate";
+    duplicate.addEventListener("click", async () => {
+      const copy = JSON.parse(JSON.stringify(cue));
+      copy.id = "cue-" + Date.now().toString(36);
+      copy.name = (cue.name || "Cue") + " copy";
+      copy.enabled = false;
+      flow.cues.push(copy);
+      await saveFlow();
+    });
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "flow-cue-x";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", "Delete cue");
+    remove.addEventListener("click", async () => {
+      if (!confirm("Delete “" + (cue.name || "this cue") + "”?")) return;
+      flow.cues = flow.cues.filter(item => item.id !== cue.id);
+      await saveFlow();
+    });
+
+    main.append(title, sub);
+    buttons.append(toggle, run, edit, duplicate, remove);
+    card.append(when, main, buttons);
+    flowCuesEl.appendChild(card);
+  });
+}
+
+async function loadFlow() {
+  try {
+    const response = await fetch("/api/flow", { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const data = await response.json();
+    if (data.flow) flowSet = data.flow;
+    applyFlowState(data.state);
+  } catch (error) {
+    flowSummaryEl.textContent = "The engine is offline.";
+  }
+  renderFlow();
+}
+
+flowMaster?.addEventListener("change", async () => {
+  const flow = activeFlow();
+  if (!flow) return;
+  flow.enabled = flowMaster.checked;
+  await saveFlow();
+});
+
+document.getElementById("flow-add")?.addEventListener("click", async () => {
+  const id = "flow-" + Date.now().toString(36);
+  flowSet.flows.push({ id, name: "New flow", enabled: true, cues: [] });
+  flowSet.activeFlowId = id;
+  await saveFlow();
+});
+
+document.getElementById("flow-reset")?.addEventListener("click", async () => {
+  try {
+    const response = await fetch("/api/flow/reset", { method: "POST" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    toast("Flow counters reset for this stream");
+  } catch (error) {
+    toast("Could not reset the flow: " + error.message);
+  }
+});
+
+document.getElementById("flow-cue-add")?.addEventListener("click", () => openCueEditor(null));
+document.getElementById("cue-close")?.addEventListener("click", closeCueEditor);
+flowEditor?.addEventListener("click", event => {
+  if (event.target === flowEditor) closeCueEditor();
+});
+document.getElementById("cue-trigger")?.addEventListener("change", renderCueTriggerFields);
+document.getElementById("cue-action-add")?.addEventListener("click", () => addCueActionRow("tts"));
+document.getElementById("cue-save")?.addEventListener("click", async () => {
+  const cue = await commitCue(true);
+  if (cue) toast("Cue saved");
+});
+document.getElementById("cue-test")?.addEventListener("click", async () => {
+  const cue = await commitCue(false);
+  if (!cue) return;
+  try {
+    const response = await fetch("/api/flow/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: cue.id, test: true })
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || !data.ok) throw new Error((data && data.error) || "HTTP " + response.status);
+    toast("Tested " + cue.name);
+  } catch (error) {
+    toast("Could not test the cue: " + error.message);
+  }
+});
+
+loadFlow();
+setInterval(renderFlowState, 1000);
+
 // ---------- Command palette ----------
 const COMMANDS = [
   { group: "Go to", label: "Home", hint: "Status and recent activity", icon: "i-home", run: () => showScreen("home") },
   { group: "Go to", label: "Features", hint: "Turn features on or off", icon: "i-sliders", run: () => showScreen("features") },
   { group: "Go to", label: "Events", hint: "Live event console and replay", icon: "i-activity", run: () => showScreen("events") },
   { group: "Go to", label: "Alerts", hint: "Rules, media and sounds", icon: "i-bell", run: () => showScreen("alerts") },
+  { group: "Go to", label: "Flow", hint: "Scheduled run-of-show cues", icon: "i-clock", feature: "flow", run: () => showScreen("flow") },
   { group: "Go to", label: "Overlays", hint: "Widgets and layout", icon: "i-layout", run: () => showScreen("overlays") },
   { group: "Go to", label: "Voices", hint: "Text to speech", icon: "i-mic", run: () => showScreen("voices") },
   { group: "Go to", label: "Viewers", hint: "Spoken welcomes", icon: "i-users", run: () => showScreen("viewers") },
@@ -3423,6 +3916,17 @@ function handleLiveMessage(event) {
       }
       renderLocalVoiceList();
     }
+    return;
+  }
+
+  if (message.type === "flow-state") {
+    applyFlowState(message);
+    return;
+  }
+
+  if (message.type === "flow") {
+    if (message.flow) flowSet = message.flow;
+    renderFlow();
     return;
   }
 

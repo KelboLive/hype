@@ -153,6 +153,10 @@
   #chat-box { --widget-accent: #38bdf8; --widget-accent-2: #22d3ee; }
   #gift-feed { --widget-accent: #fb7185; --widget-accent-2: #fbbf24; }
   #viewer-count { --widget-accent: #34d399; --widget-accent-2: #22d3ee; }
+  #flow { --widget-accent: #f59e0b; --widget-accent-2: #f97316; }
+  #flow .flow-next-name { font-size: 0.92em; font-weight: 700; letter-spacing: -0.01em; }
+  #flow .flow-next-time { margin-top: 0.18em; color: color-mix(in srgb, var(--widget-accent) 80%, white); font-size: 0.72em; font-weight: 700; letter-spacing: 0.08em; }
+  #flow.is-idle { opacity: 0; transition: opacity 0.25s; }
 
   .widget {
     --widget-accent: #5eead4;
@@ -450,6 +454,12 @@
     <div class="w-sub" id="goal-text">0 / 50,000</div>
   </div>
 
+  <div class="widget is-idle" id="flow" style="left:6%;top:30%;width:52%;display:none">
+    <div class="w-title"><span class="w-title-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span><span class="w-title-copy">Next up</span></div>
+    <div class="flow-next-name" data-flow-name>—</div>
+    <div class="flow-next-time" data-flow-time>—</div>
+  </div>
+
   <div class="widget" id="chat-box" style="left:6%;top:38%;width:58%">
     <div class="w-title"><span class="w-title-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.6-.7L3 21l1.8-5.4A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></svg></span><span class="w-title-copy">Chat</span></div>
     <div id="chat-lines"><div class="chat-line"><b>Hype</b><span>Waiting for chat…</span></div></div>
@@ -490,6 +500,12 @@
   const chatLines = document.getElementById("chat-lines");
   const giftLines = document.getElementById("gift-lines");
   const viewerValue = document.getElementById("viewer-value");
+  const flowWidget = {
+    root: document.getElementById("flow"),
+    name: document.querySelector("#flow [data-flow-name]"),
+    time: document.querySelector("#flow [data-flow-time]")
+  };
+  let flowNext = null;
   const topGifter = {
     root: document.getElementById("top-gifter"),
     avatar: document.querySelector("#top-gifter [data-avatar]"),
@@ -843,6 +859,43 @@
     pump();
   }
 
+  function formatFlowTime(seconds) {
+    const value = Math.max(0, Math.round(seconds));
+    if (value >= 3600) {
+      return Math.floor(value / 3600) + "h " + Math.floor((value % 3600) / 60) + "m";
+    }
+    return Math.floor(value / 60) + ":" + String(value % 60).padStart(2, "0");
+  }
+
+  function renderFlowWidget() {
+    if (!flowWidget.root) return;
+    if (!flowNext) {
+      flowWidget.root.classList.add("is-idle");
+      return;
+    }
+    flowWidget.root.classList.remove("is-idle");
+    flowWidget.name.textContent = flowNext.name || "Next cue";
+    const seconds = (flowNext.at - Date.now()) / 1000;
+    flowWidget.time.textContent = formatFlowTime(seconds);
+  }
+
+  function applyFlowState(state) {
+    flowNext = state && state.active && state.next ? state.next : null;
+    renderFlowWidget();
+  }
+
+  async function loadFlowState() {
+    try {
+      const response = await fetch("/api/flow/state", { cache: "no-store" });
+      if (!response.ok) return;
+      applyFlowState(await response.json());
+    } catch (error) {
+      // The engine will reconnect.
+    }
+  }
+
+  setInterval(renderFlowWidget, 1000);
+
   async function loadGoal() {
     try {
       const response = await fetch("/api/rules", { cache: "no-store" });
@@ -864,6 +917,10 @@
     if (message.type === "status") {
       const viewers = Number(message.viewers || 0);
       viewerValue.textContent = formatNumber(viewers);
+      return;
+    }
+    if (message.type === "flow-state") {
+      applyFlowState(message);
       return;
     }
     if (message.type === "event") {
@@ -972,6 +1029,7 @@
   scaleWidgets();
   loadLayout();
   loadGoal();
+  loadFlowState();
   connect();
   window.addEventListener("resize", scaleWidgets);
 })();

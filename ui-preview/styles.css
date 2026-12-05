@@ -2686,3 +2686,44 @@ h3 { font-weight: 600; letter-spacing: -0.01em; }
 @media (max-width: 900px) {
   .feature-grid { grid-template-columns: 1fr; }
 }
+
+/* Hype Flow */
+.flow-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.flow-list-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 11px 12px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.flow-list-item:hover { background: var(--panel-2); }
+.flow-list-item.active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.flow-list-item b { display: block; font-size: 13px; }
+.flow-list-item small { display: block; color: var(--text-2); font-size: 11px; margin-top: 2px; }
+.flow-list-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
+.flow-list-item.active .flow-list-dot { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+
+.flow-timeline { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; }
+.flow-cue { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 13px; background: var(--panel-2); }
+.flow-cue.is-off { opacity: 0.58; }
+.flow-cue-time { flex: none; min-width: 92px; padding: 4px 8px; border-radius: 999px; background: var(--panel-3); color: var(--text-2); font: 700 9.5px "Space Grotesk", sans-serif; letter-spacing: 0.1em; text-transform: uppercase; text-align: center; }
+.flow-cue-main { flex: 1; min-width: 0; }
+.flow-cue-main b { display: block; font: 650 13.5px "Bricolage Grotesque", sans-serif; }
+.flow-cue-main small { display: block; color: var(--text-2); font-size: 11.5px; margin-top: 2px; }
+.flow-cue-buttons { display: flex; align-items: center; gap: 6px; flex: none; }
+.flow-cue-buttons .btn { padding: 5px 9px; font-size: 11px; }
+.flow-cue-x { border: 0; background: transparent; color: var(--text-3); font-size: 17px; cursor: pointer; padding: 2px 5px; }
+.flow-cue-x:hover { color: var(--danger, #fb7185); }
+
+.flow-editor-overlay { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 24px; background: rgba(4, 6, 10, 0.68); backdrop-filter: blur(6px); }
+.flow-editor { width: min(720px, 94vw); max-height: 90vh; overflow: auto; border-radius: 18px; border: 1px solid var(--border-strong); background: var(--panel-solid); box-shadow: var(--shadow); }
+.flow-editor-body { padding: 0 20px 20px; }
+.flow-trigger-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.flow-trigger-fields:empty { display: none; }
+.flow-action-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.flow-action { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2); }
+.flow-action-type { width: 140px; flex: none; }
+.flow-action-config { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.flow-action-config .input, .flow-action-config .select { min-width: 120px; }
+.flow-action-config label { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-2); }
+.flow-action-x { border: 0; background: transparent; color: var(--text-3); font-size: 16px; cursor: pointer; padding: 3px; }
+.flow-action-x:hover { color: var(--danger, #fb7185); }
+@media (max-width: 900px) {
+  .flow-editor-body .grid-2, .flow-trigger-fields { grid-template-columns: 1fr; }
+  .flow-cue { flex-wrap: wrap; }
+  .flow-cue-buttons { width: 100%; justify-content: flex-end; }
+}

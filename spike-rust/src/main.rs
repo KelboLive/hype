@@ -27,6 +27,7 @@ async fn main() -> anyhow::Result<()> {
         ui_root: manifest.join("../ui-preview"),
         history_path,
         rules_path: manifest.join("rules.json"),
+        flows_path: manifest.join("flows.json"),
         layout_path: manifest.join("layout.json"),
         sounds_dir: manifest.join("sounds"),
         audio_path: manifest.join("audio.json"),

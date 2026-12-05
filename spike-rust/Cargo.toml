@@ -18,6 +18,7 @@ path = "src/bin/probe.rs"
 [dependencies]
 anyhow = "1.0.105"
 axum = { version = "0.8.9", features = ["ws", "multipart"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 futures-util = "0.3.34"
 piratetok-live-rs = "0.5.0"
 serde = { version = "1.0.229", features = ["derive"] }

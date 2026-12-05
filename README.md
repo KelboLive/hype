@@ -22,11 +22,12 @@ The installer is currently unsigned, so Windows SmartScreen may show a warning o
 
 - **Read-only TikTok LIVE connection** — joins, chats, gifts, follows, shares, likes and viewer counts. No login, no chat sending.
 - **Alert rules** — pick an event, add filters, then stack actions: show alert, play sound, speak text, wait. The gift trigger has a searchable catalog of 960+ gifts by name, ID and coin value, with runtime TikTok CDN thumbnails. Rules are persisted and run in the Rust engine.
+- **Flow** — a local run of show. Cues fire at stream start, after N minutes, every N minutes, at a clock time, at stream end, or manually. Each cue reuses the same alert, sound, TTS and wait actions. The next cue and countdown can be shown in the overlay.
 - **Per-gift popups** — choose a specific gift, then give that rule its own sound and custom popup image. Custom images persist with the rule.
 - **Live gift art** — the overlay uses the gift image URL from the live event at runtime; no TikTok artwork is bundled or redistributed.
 - **Live overlays** — combined overlay plus per-widget browser sources for chat, gifts, goals, top gifter, top liker and viewer count. Viewer profile pictures are loaded from the live event payload, with an initial-based fallback.
 - **Engine-side text to speech** — Windows voices are synthesized in the Rust engine, not the overlay. Each TTS action can play on the default output, a specific Windows device, or a GoXLR fader. Downloadable Piper voices and the optional Kokoro HQ pack add offline neural voices; the physical GoXLR fader controls the level with the official GoXLR app.
-- **Feature switches** — a dedicated Features page turns off alerts, sounds, TTS, local voices, welcomes or event replay. Disabled features stop running and disappear from the rule editor.
+- **Feature switches** — a dedicated Features page turns off alerts, sounds, TTS, local voices, Flow, welcomes or event replay. Disabled features stop running and disappear from the rule editor.
 - **Overlay editor** — add, remove, move and scale widgets from any corner. The layout is shared with OBS live.
 - **Sounds** — bundled CC0 library plus uploads and sound packs saved to app data, so they survive restarts and updates.
 - **Event console** — filters, search, pause and replay the last 60 seconds for testing.
@@ -119,6 +120,7 @@ hype.exe  (headless engine + tray)
   │   ├── widget.html
   │   └── /api/status, /api/rules, /api/layout, /ws
   ├── rule runner + persisted rules
+  ├── Flow scheduler + persisted cues
   ├── overlay layout service
   └── updater control server on 127.0.0.1:7790
 
@@ -144,6 +146,7 @@ Everything is local:
 ```text
 %APPDATA%\com.livetoolkit.app\viewers.json   Returning-viewer history
 %APPDATA%\com.livetoolkit.app\rules.json     Alert rules
+%APPDATA%\com.livetoolkit.app\flows.json     Flow run-of-show cues
 %APPDATA%\com.livetoolkit.app\layout.json    Overlay widget layout
 %LOCALAPPDATA%\com.livetoolkit.app\dashboard-webview   Dashboard WebView2 profile
 ```
@@ -178,13 +181,13 @@ Keep that key secret and back it up. If it is lost, already-installed copies can
 Publish a release:
 
 ```powershell
-gh release create v1.0.1 `
-  target/release/bundle/nsis/Hype_1.0.1_x64-setup.exe `
-  target/release/bundle/nsis/Hype_1.0.1_x64-setup.exe.sig `
-  --title "Hype 1.0.1" --notes "What changed"
+gh release create v1.1.0 `
+  target/release/bundle/nsis/Hype_1.1.0_x64-setup.exe `
+  target/release/bundle/nsis/Hype_1.1.0_x64-setup.exe.sig `
+  --title "Hype 1.1.0" --notes "What changed"
 
 .\publish-update.ps1 -Notes "What changed" `
-  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v1.0.1
+  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v1.1.0
 ```
 
 Commit `latest.json`. The app reads:

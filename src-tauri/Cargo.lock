@@ -1848,7 +1848,7 @@ dependencies = [
 
 [[package]]
 name = "hype"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "axum",
  "live-toolkit-engine",
@@ -2489,6 +2489,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "chrono",
  "futures-util",
  "piratetok-live-rs",
  "rodio",

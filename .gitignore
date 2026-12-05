@@ -16,6 +16,8 @@ viewers.json
 **/viewers.json
 rules.json
 **/rules.json
+flows.json
+**/flows.json
 layout.json
 **/layout.json
 audio.json
