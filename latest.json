@@ -1,11 +1,11 @@
 {
-    "version":  "1.2.2",
-    "notes":  "Hype 1.2.2 keeps the Moments preview label in sync when you change a pack trigger.",
-    "pub_date":  "2026-12-05T15:35:08Z",
+    "version":  "1.2.3",
+    "notes":  "Hype 1.2.3: performance, memory and dead-code cleanup.",
+    "pub_date":  "2026-12-05T16:55:17Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUFORUM1M2hHVmxGZ3Y2V0xjSnhBaytOenNyZ2grdTBLYVh6WWVBR1kzOEZkN0g1aFFOQ1B4dGFMM1JEL2MraGdHSGY1WVZJYjdjdUVpend6NlVoQkE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDg0ODkxCWZpbGU6SHlwZV8xLjIuMl94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4yLjIKc3JvRXRKSXBjbzBETis0MWZVMEUwWmZCQnpDdXRmKy80dEhHZ0pzb0cva2t6TUdTRGdJUTRROXVOMDN1aUZ1TjZJQSsyQjNsUlJRbnJuMHR3TG5EQ2c9PQo=",
-                                             "url":  "https://github.com/KelboLive/hype/releases/download/v1.2.2/Hype_1.2.2_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZU5ISVRNcDZrK3BqOG8va0NNSUQvQ3p0a3N1RytJeEhJbFFEYzhLa2lvclpHQzNLVzlWWEFMYjhKdUdhaWNCRGtvVStoaVdOQXZVZUQxNmd3OWRCZ1FzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDg5Njk1CWZpbGU6SHlwZV8xLjIuM194NjQtc2V0dXAuZXhlCXZlcnNpb246MS4yLjMKRjFtMnJqZmROY2pzeExodS9GV2hQYjhQR213ODM1UUJuYzBLUGw5dXZER1E5Z240YURKMElwandSam9hWlZtNFE0UVA0MTl6THBJVk9ubGhlam1NQlE9PQo=",
+                                             "url":  "https://github.com/KelboLive/hype/releases/download/v1.2.3/Hype_1.2.3_x64-setup.exe"
                                          }
                   }
 }
