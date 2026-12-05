@@ -1,11 +1,11 @@
 {
-    "version":  "0.1.12",
-    "notes":  "Hype 0.1.12: optional Kokoro HQ voices through a CPU-only sidecar, plus Piper and GoXLR routing.",
-    "pub_date":  "2026-12-05T00:28:24Z",
+    "version":  "0.1.13",
+    "notes":  "Hype 0.1.13: faster, lower-disk Kokoro install. Kokoro HQ voices and GoXLR routing included.",
+    "pub_date":  "2026-12-05T00:35:28Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUF2M2J4UmtwSE84UWhyWERDVU1PUTBBUnZTNUIwcHNzZ00wMEt3cUI2RFl0amdpWVpIbWI2RThuY0ViTldvQVlPd3gwV3Jjcy9IRWhEU0JITnN1UGdJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDMwNDk1CWZpbGU6SHlwZV8wLjEuMTJfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS4xMgpCQ3RJRHlWZzlaL3pBTWdJenF4Q2wvUGtFVVpPY0RXVkpBbUlOaHp1VlRZTUJ6UlZWZm1TMEdnQm1GTkdIeEsxZWFzOEtZdHhqUzJZczAySFpTNnRDUT09Cg==",
-                                             "url":  "https://github.com/KelboLive/hype/releases/download/v0.1.12/Hype_0.1.12_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUxwcStiZWNCRjJjbXRINHhEcEdRYjJEYjEyajUrMWNGdVQ5ZzBtYTBFaXY1WTZveUxxKzU4c0VmWjdZY29rRWxKeERkVjk2SmtKQUVaTUdIOXNETUEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDMwOTE5CWZpbGU6SHlwZV8wLjEuMTNfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS4xMwpUMDE1YVVTNjBoTStaczJGUmdLZlppNlBZNk1rMHBzZWhtNkpxeUwzSEwvOUxNT0FYR0VRdmlqa3pFeGxPbUpnZFYzZG1MZU0wQ0NYRXB6c1h1QkNBUT09Cg==",
+                                             "url":  "https://github.com/KelboLive/hype/releases/download/v0.1.13/Hype_0.1.13_x64-setup.exe"
                                          }
                   }
 }
