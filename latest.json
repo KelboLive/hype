@@ -1,11 +1,11 @@
 {
-    "version":  "1.1.1",
-    "notes":  "Hype 1.1.1: Flow rename and delete, with a live next-cue summary.",
-    "pub_date":  "2026-12-05T03:04:19Z",
+    "version":  "1.2.0",
+    "notes":  "Hype 1.2.0: full-screen Moments clips for gift combos, follows, shares, likes and manual triggers.",
+    "pub_date":  "2026-12-05T15:26:18Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZU1KSWJMblMzT3pXQlJPcExmRDVYbElwTktHWElLZHd0SzVmWVdWWDBlQTBST2R3OE1RN1NqYnlqK0tEZThBMFJWU0YxeEpveXVOY2dkVUxIL2RYTlFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDM5ODMzCWZpbGU6SHlwZV8xLjEuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4xLjEKQm9DMjhoMVorYzlrcG0wcUZvdkxNWWIzVWFRZmpzK3Y3YnM2VTVCbjVtTGVGb0ZFaW9LQnFlVStkNFVRRDlTbUMxYW1BcWZaclVqNndqY1pSUk5xQkE9PQo=",
-                                             "url":  "https://github.com/KelboLive/hype/releases/download/v1.1.1/Hype_1.1.1_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUVWQWVuRitFVlZTUGkxQW9RcU5kYVVzRE1VdGNiSHVnWnU2cm9jbnBkRHBveEpTeFEvdnJ2RldGNmFVODV6cCt3bm45L1p1SVUwa0w1VDdOTTBqN1FFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDg0MzE3CWZpbGU6SHlwZV8xLjIuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4yLjAKcXVwZGVvblllSUloTGpOTFU4dTFiMEowNktLczNEVzhnMUt2UWZrbktxcXp3ZXQrSmhYd1pRMXVzZVkzdVd5NWw2NXcxeXVpc3pEam9KSloySlFTQ2c9PQo=",
+                                             "url":  "https://github.com/KelboLive/hype/releases/download/v1.2.0/Hype_1.2.0_x64-setup.exe"
                                          }
                   }
 }
