@@ -2710,6 +2710,11 @@ function renderFlowState() {
   }
   const seconds = Math.max(0, Math.round((next.at - Date.now()) / 1000));
   flowNextBadge.textContent = "Next: " + next.name + " · " + formatCountdown(seconds);
+  const flow = activeFlow();
+  if (flow && flowSummaryEl) {
+    const enabled = flow.cues.filter(cue => cue.enabled).length;
+    flowSummaryEl.textContent = flow.cues.length + " cue" + (flow.cues.length === 1 ? "" : "s") + " · " + enabled + " enabled · next " + next.name;
+  }
 }
 
 function applyFlowState(state) {
@@ -3072,6 +3077,28 @@ document.getElementById("flow-add")?.addEventListener("click", async () => {
   const id = "flow-" + Date.now().toString(36);
   flowSet.flows.push({ id, name: "New flow", enabled: true, cues: [] });
   flowSet.activeFlowId = id;
+  await saveFlow();
+});
+
+document.getElementById("flow-rename")?.addEventListener("click", async () => {
+  const flow = activeFlow();
+  if (!flow) return;
+  const name = prompt("Flow name", flow.name || "Flow");
+  if (name === null) return;
+  flow.name = name.trim() || "Untitled flow";
+  await saveFlow();
+});
+
+document.getElementById("flow-delete")?.addEventListener("click", async () => {
+  const flow = activeFlow();
+  if (!flow) return;
+  if (flowSet.flows.length <= 1) {
+    toast("Keep at least one flow");
+    return;
+  }
+  if (!confirm("Delete the flow “" + (flow.name || "this flow") + "” and its cues?")) return;
+  flowSet.flows = flowSet.flows.filter(item => item.id !== flow.id);
+  flowSet.activeFlowId = flowSet.flows[0].id;
   await saveFlow();
 });
 
