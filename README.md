@@ -177,10 +177,10 @@ Keep that key secret and back it up. If it is lost, already-installed copies can
 Publish a release:
 
 ```powershell
-gh release create v0.1.9 `
-  target/release/bundle/nsis/Hype_0.1.9_x64-setup.exe `
-  target/release/bundle/nsis/Hype_0.1.9_x64-setup.exe.sig `
-  --title "Hype 0.1.9" --notes "What changed"
+gh release create v0.1.13 `
+  target/release/bundle/nsis/Hype_0.1.13_x64-setup.exe `
+  target/release/bundle/nsis/Hype_0.1.13_x64-setup.exe.sig `
+  --title "Hype 0.1.13" --notes "What changed"
 
 .\publish-update.ps1 -Notes "What changed" `
   -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v0.1.13
