@@ -43,6 +43,12 @@ runtime is MIT-licensed (`https://github.com/rhasspy/piper`). Each Piper voice
 model has its own upstream model card and licence; see
 `https://huggingface.co/rhasspy/piper-voices` before redistributing a voice.
 
+The optional Kokoro HQ pack uses **Kokoro-82M**, Apache-2.0
+(`https://huggingface.co/hexgrad/Kokoro-82M`), through the **sherpa-onnx**
+runtime, Apache-2.0 (`https://github.com/k2-fsa/sherpa-onnx`). The model package
+and runtime are downloaded into app data on demand; no Kokoro model is bundled
+with the installer.
+
 ## Gift art and catalog
 
 - **Gift catalog metadata** (gift names, IDs and coin values) is derived from

@@ -23,6 +23,7 @@ audio.json
 /spike-rust/sounds/
 /spike-rust/piper/
 /spike-rust/voices/
+/spike-rust/kokoro/
 
 # Logs, PID files and build logs
 *.log

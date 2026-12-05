@@ -32,6 +32,7 @@ async fn main() -> anyhow::Result<()> {
         audio_path: manifest.join("audio.json"),
         voices_dir: manifest.join("voices"),
         piper_dir: manifest.join("piper"),
+        kokoro_dir: manifest.join("kokoro"),
     };
     let listener = bind(port)?;
     run(config, listener).await

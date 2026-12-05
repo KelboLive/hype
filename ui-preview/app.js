@@ -2293,6 +2293,7 @@ let audioDevices = [];
 let ttsVoices = [];
 let localVoices = [];
 let piperReady = false;
+let kokoroReady = false;
 let installingVoices = new Set();
 let audioSettings = {
   alertsDevice: "default",
@@ -2331,8 +2332,9 @@ function syncAudioSelects() {
   ]);
   fillDeviceSelect(goxlrVoice, [["Windows default", ""]], false);
   ttsVoices.forEach(name => goxlrVoice.appendChild(option(name, name)));
-  localVoices.filter(voice => voice.installed && voice.engine === "piper").forEach(voice => {
-    goxlrVoice.appendChild(option("Piper — " + voice.name, voice.id));
+  localVoices.filter(voice => voice.installed && voice.engine !== "sapi").forEach(voice => {
+    const label = voice.engine === "piper" ? "Piper — " + voice.name : "Kokoro — " + voice.name;
+    goxlrVoice.appendChild(option(label, voice.id));
   });
   const actionFader = document.getElementById("tts-fader");
   if (actionFader) {
@@ -2410,13 +2412,12 @@ async function saveAudioSettings() {
 function renderLocalVoiceStatus() {
   const status = document.getElementById("local-voices-status");
   if (!status) return;
-  const installed = localVoices.filter(voice => voice.engine === "piper" && voice.installed).length;
+  const installed = localVoices.filter(voice => voice.engine !== "sapi" && voice.installed).length;
   status.classList.remove("off");
-  if (piperReady) {
-    status.textContent = installed ? installed + " installed" : "Piper ready";
-  } else if (installed) {
-    status.textContent = "Runtime missing";
-    status.classList.add("off");
+  if (installed) {
+    status.textContent = installed + " installed";
+  } else if (piperReady || kokoroReady) {
+    status.textContent = "Ready";
   } else {
     status.textContent = "Not installed";
     status.classList.add("off");
@@ -2426,7 +2427,7 @@ function renderLocalVoiceStatus() {
 function renderLocalVoiceList() {
   const list = document.getElementById("voice-pack-list");
   if (!list) return;
-  const packs = localVoices.filter(voice => voice.engine === "piper");
+  const packs = localVoices.filter(voice => voice.engine !== "sapi");
   list.innerHTML = "";
   if (!packs.length) {
     const empty = document.createElement("p");
@@ -2443,7 +2444,7 @@ function renderLocalVoiceList() {
 
     const badge = document.createElement("span");
     badge.className = "vp-engine";
-    badge.textContent = "PI";
+    badge.textContent = voice.engine === "piper" ? "PI" : "KO";
 
     const copy = document.createElement("div");
     copy.className = "vp-copy";
@@ -2491,6 +2492,7 @@ async function loadVoices(showToast = false) {
     const data = await response.json();
     localVoices = Array.isArray(data.voices) ? data.voices : [];
     piperReady = !!data.piperRuntime;
+    kokoroReady = !!data.kokoroRuntime;
     renderLocalVoiceStatus();
     renderLocalVoiceList();
     syncAudioSelects();
@@ -2500,6 +2502,7 @@ async function loadVoices(showToast = false) {
   } catch (error) {
     localVoices = [];
     piperReady = false;
+    kokoroReady = false;
     renderLocalVoiceStatus();
     renderLocalVoiceList();
     if (showToast) toast("Could not load local voices");
@@ -2522,7 +2525,7 @@ async function installVoicePack(id) {
     }
     toast("Downloading voice pack…");
     const started = Date.now();
-    while (Date.now() - started < 300000 && installingVoices.has(id)) {
+    while (Date.now() - started < 600000 && installingVoices.has(id)) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       await loadVoices(false);
       const voice = localVoices.find(item => item.id === id);
@@ -2918,14 +2921,15 @@ function fillAlertVoice() {
     });
     if (group.children.length) select.appendChild(group);
   }
-  const local = localVoices.filter(voice => voice.installed && voice.engine === "piper");
+  const local = localVoices.filter(voice => voice.installed && voice.engine !== "sapi");
   if (local.length) {
     const group = document.createElement("optgroup");
     group.label = "Local voices";
     const existing = new Set([...select.options].map(item => item.value));
     local.forEach(voice => {
       if (!existing.has(voice.id)) {
-        group.appendChild(option("Piper — " + voice.name, voice.id));
+        const prefix = voice.engine === "piper" ? "Piper — " : "Kokoro — ";
+        group.appendChild(option(prefix + voice.name, voice.id));
         existing.add(voice.id);
       }
     });

@@ -1,4 +1,5 @@
 pub mod audio;
+mod kokoro;
 mod piper;
 
 use axum::{
@@ -56,6 +57,7 @@ pub struct Config {
     pub audio_path: PathBuf,
     pub voices_dir: PathBuf,
     pub piper_dir: PathBuf,
+    pub kokoro_dir: PathBuf,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -341,6 +343,7 @@ struct AppState {
     audio: Mutex<AudioSettings>,
     voices_dir: PathBuf,
     piper_dir: PathBuf,
+    kokoro_dir: PathBuf,
     tts_lock: Mutex<()>,
     cooldowns: Mutex<HashMap<String, Instant>>,
     followers: Mutex<HashSet<String>>,
@@ -393,6 +396,7 @@ impl AppState {
             audio: Mutex::new(audio),
             voices_dir: config.voices_dir.clone(),
             piper_dir: config.piper_dir.clone(),
+            kokoro_dir: config.kokoro_dir.clone(),
             tts_lock: Mutex::new(()),
             cooldowns: Mutex::new(HashMap::new()),
             followers: Mutex::new(HashSet::new()),
@@ -932,6 +936,14 @@ impl AppState {
                 &self.voices_dir,
                 path,
             ) {
+                Ok(()) => return Ok(()),
+                Err(error) => {
+                    eprintln!("[tts] {error}; falling back to Windows voices");
+                }
+            }
+        }
+        if let Some(id) = voice.trim().strip_prefix("kokoro:") {
+            match kokoro::synthesize(text, id, rate, &self.kokoro_dir, path) {
                 Ok(()) => return Ok(()),
                 Err(error) => {
                     eprintln!("[tts] {error}; falling back to Windows voices");
@@ -1817,10 +1829,16 @@ async fn api_voices(State(state): State<Arc<AppState>>) -> Response {
             voices.push(value);
         }
     }
+    for voice in kokoro::catalog(&state.kokoro_dir) {
+        if let Ok(value) = serde_json::to_value(voice) {
+            voices.push(value);
+        }
+    }
 
     Json(json!({
         "ok": true,
         "piperRuntime": piper::runtime_ready(&state.piper_dir),
+        "kokoroRuntime": kokoro::ready(&state.kokoro_dir),
         "voices": voices,
         "sapiError": sapi.err()
     }))
@@ -1836,16 +1854,30 @@ async fn api_voices_install(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    if !id.starts_with("piper:") {
+    let is_piper = id.starts_with("piper:");
+    let is_kokoro = id.starts_with("kokoro:");
+    if !is_piper && !is_kokoro {
         return (
             StatusCode::BAD_REQUEST,
-            Json(json!({ "ok": false, "error": "Only Piper voices can be installed automatically" })),
+            Json(json!({ "ok": false, "error": "Unknown voice engine" })),
         )
             .into_response();
     }
-    if !piper::catalog(&state.voices_dir)
-        .iter()
-        .any(|voice| voice.id == id)
+    if is_piper
+        && !piper::catalog(&state.voices_dir)
+            .iter()
+            .any(|voice| voice.id == id)
+    {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "ok": false, "error": "Unknown voice" })),
+        )
+            .into_response();
+    }
+    if is_kokoro
+        && !kokoro::catalog(&state.kokoro_dir)
+            .iter()
+            .any(|voice| voice.id == id)
     {
         return (
             StatusCode::NOT_FOUND,
@@ -1855,40 +1887,59 @@ async fn api_voices_install(
     }
 
     let state_for_task = state.clone();
+    let task_id = id.clone();
     tokio::task::spawn_blocking(move || {
-        state_for_task.broadcast_all(&json!({
-            "type": "voice-status",
-            "id": id,
-            "phase": "runtime",
-            "message": "Preparing the Piper runtime"
-        }));
-        if let Err(error) = piper::install_runtime(&state_for_task.piper_dir) {
+        if is_piper {
             state_for_task.broadcast_all(&json!({
                 "type": "voice-status",
-                "id": id,
-                "phase": "error",
-                "error": error
+                "id": task_id,
+                "phase": "runtime",
+                "message": "Preparing the Piper runtime"
             }));
-            return;
+            if let Err(error) = piper::install_runtime(&state_for_task.piper_dir) {
+                state_for_task.broadcast_all(&json!({
+                    "type": "voice-status",
+                    "id": task_id,
+                    "phase": "error",
+                    "error": error
+                }));
+                return;
+            }
+            state_for_task.broadcast_all(&json!({
+                "type": "voice-status",
+                "id": task_id,
+                "phase": "downloading",
+                "message": "Downloading the voice"
+            }));
+            if let Err(error) = piper::install_voice(&task_id, &state_for_task.voices_dir) {
+                state_for_task.broadcast_all(&json!({
+                    "type": "voice-status",
+                    "id": task_id,
+                    "phase": "error",
+                    "error": error
+                }));
+                return;
+            }
+        } else {
+            state_for_task.broadcast_all(&json!({
+                "type": "voice-status",
+                "id": task_id,
+                "phase": "runtime",
+                "message": "Preparing the Kokoro runtime"
+            }));
+            if let Err(error) = kokoro::install(&state_for_task.kokoro_dir) {
+                state_for_task.broadcast_all(&json!({
+                    "type": "voice-status",
+                    "id": task_id,
+                    "phase": "error",
+                    "error": error
+                }));
+                return;
+            }
         }
         state_for_task.broadcast_all(&json!({
             "type": "voice-status",
-            "id": id,
-            "phase": "downloading",
-            "message": "Downloading the voice"
-        }));
-        if let Err(error) = piper::install_voice(&id, &state_for_task.voices_dir) {
-            state_for_task.broadcast_all(&json!({
-                "type": "voice-status",
-                "id": id,
-                "phase": "error",
-                "error": error
-            }));
-            return;
-        }
-        state_for_task.broadcast_all(&json!({
-            "type": "voice-status",
-            "id": id,
+            "id": task_id,
             "phase": "installed",
             "message": "Voice installed"
         }));
@@ -1906,6 +1957,16 @@ async fn api_voices_remove(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
+    if id.starts_with("kokoro:") {
+        return match kokoro::remove(&state.kokoro_dir) {
+            Ok(()) => Json(json!({ "ok": true, "removed": id })).into_response(),
+            Err(error) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "ok": false, "error": error })),
+            )
+                .into_response(),
+        };
+    }
     match piper::remove_voice(&id, &state.voices_dir) {
         Ok(()) => Json(json!({ "ok": true, "removed": id })).into_response(),
         Err(error) => (

@@ -176,6 +176,7 @@ fn main() {
                 audio_path: data_dir.join("audio.json"),
                 voices_dir: data_dir.join("voices"),
                 piper_dir: data_dir.join("piper"),
+                kokoro_dir: data_dir.join("kokoro"),
             };
 
             tauri::async_runtime::spawn(async move {
