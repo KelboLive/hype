@@ -1,11 +1,11 @@
 {
-    "version":  "1.1.0",
-    "notes":  "Hype 1.1.0: Flow run-of-show cues with scheduled alerts, sounds and TTS.",
-    "pub_date":  "2026-12-05T02:59:34Z",
+    "version":  "1.1.1",
+    "notes":  "Hype 1.1.1: Flow rename and delete, with a live next-cue summary.",
+    "pub_date":  "2026-12-05T03:04:19Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUdnZkhEdjR2M0c3MFBMM1ZPVUhWVlhSZGhlMVMwRWVLc1IyRGhNZzJSTHRxYW1GWDF3TWcxWUFObDlyQkZWNloyVGVqdXlDdEltVjBWZGkxZDY0and3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDM5NTU3CWZpbGU6SHlwZV8xLjEuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4xLjAKMDZyWHI3NktjVmk4MnRlVzlKR2lYbSs5WUMxSjZnUTlTRjBtZ0sydHZnc0ZqOE9GVk1ITkUwMU1mOVhyRk41MXVwUFc2NndESEpBYlNXbnRyaTNhQkE9PQo=",
-                                             "url":  "https://github.com/KelboLive/hype/releases/download/v1.1.0/Hype_1.1.0_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZU1KSWJMblMzT3pXQlJPcExmRDVYbElwTktHWElLZHd0SzVmWVdWWDBlQTBST2R3OE1RN1NqYnlqK0tEZThBMFJWU0YxeEpveXVOY2dkVUxIL2RYTlFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDM5ODMzCWZpbGU6SHlwZV8xLjEuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4xLjEKQm9DMjhoMVorYzlrcG0wcUZvdkxNWWIzVWFRZmpzK3Y3YnM2VTVCbjVtTGVGb0ZFaW9LQnFlVStkNFVRRDlTbUMxYW1BcWZaclVqNndqY1pSUk5xQkE9PQo=",
+                                             "url":  "https://github.com/KelboLive/hype/releases/download/v1.1.1/Hype_1.1.1_x64-setup.exe"
                                          }
                   }
 }
