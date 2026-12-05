@@ -26,7 +26,8 @@ const FEATURE_DEFS = [
   { id: "localVoices", name: "Local voices", desc: "Download and use Piper or Kokoro voice packs.", icon: "#i-zap", group: "Core" },
   { id: "welcomes", name: "Welcomes", desc: "Spoken greetings for new, returning and following viewers.", icon: "#i-users", group: "Viewers" },
   { id: "eventReplay", name: "Event replay", desc: "Replay the last minute from the Events console.", icon: "#i-activity", group: "Events" },
-  { id: "flow", name: "Flow", desc: "Scheduled run-of-show cues with alerts, sounds and TTS.", icon: "#i-clock", group: "Core" }
+  { id: "flow", name: "Flow", desc: "Scheduled run-of-show cues with alerts, sounds and TTS.", icon: "#i-clock", group: "Core" },
+  { id: "moments", name: "Moments", desc: "Full-screen clips for gift combos and stream milestones.", icon: "#i-zap", group: "Core" }
 ];
 let featureFlags = {};
 FEATURE_DEFS.forEach(def => { featureFlags[def.id] = true; });
@@ -111,6 +112,9 @@ function applyFeatureFlags() {
   if (!featureEnabled("flow") && document.getElementById("screen-flow")?.classList.contains("active")) {
     showScreen("home");
   }
+  if (!featureEnabled("moments") && document.getElementById("screen-moments")?.classList.contains("active")) {
+    showScreen("home");
+  }
 
   const ttsCard = document.getElementById("goxlr-status")?.closest(".card");
   if (ttsCard) ttsCard.classList.toggle("feature-off-card", !featureEnabled("tts"));
@@ -126,6 +130,8 @@ function applyFeatureFlags() {
   if (replay) replay.disabled = !featureEnabled("eventReplay");
   const flowToggle = document.getElementById("flow-master");
   if (flowToggle) flowToggle.disabled = !featureEnabled("flow");
+  const momentToggle = document.getElementById("moment-master");
+  if (momentToggle) momentToggle.disabled = !featureEnabled("moments");
 
   if (typeof buildActionMenu === "function") buildActionMenu();
   document.querySelectorAll("#action-list .action-card").forEach(card => {
@@ -3143,6 +3149,679 @@ document.getElementById("cue-test")?.addEventListener("click", async () => {
 loadFlow();
 setInterval(renderFlowState, 1000);
 
+// ---------- Hype Moments ----------
+const MOMENT_BUILTINS = [
+  ["gift-burst", "Gift burst"],
+  ["spotlight", "Spotlight"],
+  ["confetti", "Confetti"],
+  ["like-wave", "Like wave"],
+  ["wipe", "Wipe"]
+];
+
+let momentSet = { version: 1, enabled: true, volume: 80, fit: "cover", maxSeconds: 8, packs: [] };
+let momentAssets = [];
+let momentState = null;
+let editingPackId = null;
+let momentDraft = null;
+let momentGift = null;
+
+const momentPacksEl = document.getElementById("moment-packs");
+const momentAssetListEl = document.getElementById("moment-asset-list");
+const momentAssetSummaryEl = document.getElementById("moment-asset-summary");
+const momentSourceStatus = document.getElementById("moment-source-status");
+const momentEditor = document.getElementById("moment-editor");
+const momentLevelList = document.getElementById("moment-level-list");
+const momentPackMenu = document.getElementById("moment-pack-menu");
+
+function momentIcon(kind) {
+  if (kind === "giftCombo") return "#i-gift";
+  if (kind === "follows") return "#i-users";
+  if (kind === "shares") return "#i-share";
+  if (kind === "likes") return "#i-heart";
+  return "#i-zap";
+}
+
+function momentTriggerText(pack) {
+  const trigger = pack.trigger || {};
+  if (trigger.type === "giftCombo") return "Gift combo · " + (trigger.giftName || "Gift");
+  if (trigger.type === "follows") return "New followers this stream";
+  if (trigger.type === "shares") return "Shares this stream";
+  if (trigger.type === "likes") return "Likes this stream";
+  return "Manual";
+}
+
+function momentLevelText(pack, level) {
+  if (pack.trigger.type === "giftCombo") return "x" + level.threshold;
+  if (pack.trigger.type === "manual") return "Manual";
+  return "+" + Number(level.threshold).toLocaleString("en-US");
+}
+
+function momentLabel(pack, level) {
+  if (pack.trigger.type === "giftCombo") return (pack.trigger.giftName || "Gift") + " x" + level.threshold;
+  if (pack.trigger.type === "follows") return "+" + level.threshold + " followers";
+  if (pack.trigger.type === "shares") return "+" + level.threshold + " shares";
+  if (pack.trigger.type === "likes") return Number(level.threshold).toLocaleString("en-US") + " likes";
+  return pack.name || "Moment";
+}
+
+function momentBytes(size) {
+  if (size >= 1024 * 1024) return (size / (1024 * 1024)).toFixed(1) + " MB";
+  if (size >= 1024) return Math.round(size / 1024) + " KB";
+  return size + " B";
+}
+
+function momentAsset(file) {
+  return momentAssets.find(asset => asset.file === file) || null;
+}
+
+function momentClipOptions(selected) {
+  const options = MOMENT_BUILTINS.map(([id, name]) => '<option value="builtin:' + id + '"' + (selected === "builtin:" + id ? " selected" : "") + ">" + name + "</option>").join("");
+  const files = momentAssets.map(asset => {
+    const meta = asset.duration ? " · " + asset.duration.toFixed(1) + "s" : "";
+    return '<option value="file:' + esc(asset.file) + '"' + (selected === "file:" + asset.file ? " selected" : "") + ">" + esc(asset.name) + meta + "</option>";
+  }).join("");
+  const custom = selected === "file:__missing" ? '<option value="file:__missing" selected>Missing clip</option>' : "";
+  return options + files + custom;
+}
+
+function renderMomentAssets() {
+  momentAssetListEl.innerHTML = "";
+  momentAssetSummaryEl.textContent = momentAssets.length ? momentAssets.length + " clip" + (momentAssets.length === 1 ? "" : "s") + " stored on this PC." : "No clips uploaded.";
+  if (!momentAssets.length) {
+    const empty = document.createElement("p");
+    empty.className = "item-sub";
+    empty.style.padding = "10px 0";
+    empty.textContent = "Upload an MP4, WebM, GIF, PNG or WebP clip. It stays on this PC.";
+    momentAssetListEl.appendChild(empty);
+    return;
+  }
+  momentAssets.forEach(asset => {
+    const row = document.createElement("div");
+    row.className = "moment-asset";
+    const thumb = document.createElement("span");
+    thumb.className = "moment-asset-thumb";
+    thumb.textContent = asset.kind === "video" ? "VID" : "IMG";
+    const info = document.createElement("div");
+    info.className = "moment-asset-info";
+    const title = document.createElement("b");
+    title.textContent = asset.name;
+    const meta = document.createElement("small");
+    const parts = [];
+    if (asset.duration) parts.push(asset.duration.toFixed(1) + "s");
+    if (asset.width && asset.height) parts.push(asset.width + "×" + asset.height);
+    if (asset.size) parts.push(momentBytes(asset.size));
+    meta.textContent = parts.join(" · ") || (asset.kind === "video" ? "Video clip" : "Image");
+    info.append(title, meta);
+    const preview = document.createElement("button");
+    preview.type = "button";
+    preview.className = "btn sm";
+    preview.textContent = "Preview";
+    preview.addEventListener("click", () => openMomentPreview({ kind: "file", file: asset.file }, asset.name));
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn sm";
+    remove.textContent = "Delete";
+    remove.addEventListener("click", () => deleteMomentAsset(asset));
+    row.append(thumb, info, preview, remove);
+    momentAssetListEl.appendChild(row);
+  });
+}
+
+function renderMomentPacks() {
+  momentPacksEl.innerHTML = "";
+  document.getElementById("moment-empty").hidden = momentSet.packs.length > 0;
+  momentSet.packs.forEach(pack => {
+    const card = document.createElement("div");
+    card.className = "moment-pack-card" + (pack.enabled ? "" : " is-off");
+
+    const head = document.createElement("div");
+    head.className = "moment-pack-head";
+    const icon = document.createElement("span");
+    icon.className = "moment-pack-icon";
+    icon.innerHTML = '<svg class="icon"><use href="' + momentIcon(pack.trigger.type) + '"/></svg>';
+    const info = document.createElement("div");
+    info.className = "moment-pack-info";
+    const title = document.createElement("b");
+    title.textContent = pack.name;
+    const sub = document.createElement("small");
+    sub.textContent = momentTriggerText(pack);
+    info.append(title, sub);
+    const toggle = document.createElement("label");
+    toggle.className = "toggle";
+    toggle.title = "Enable or disable this pack";
+    toggle.innerHTML = '<input type="checkbox"' + (pack.enabled ? " checked" : "") + '><i></i>';
+    toggle.querySelector("input").addEventListener("change", async event => {
+      pack.enabled = event.target.checked;
+      await saveMoments();
+      renderMomentPacks();
+    });
+    head.append(icon, info, toggle);
+
+    const levels = document.createElement("div");
+    levels.className = "moment-pack-levels";
+    pack.levels.forEach(level => {
+      const chip = document.createElement("span");
+      chip.className = "moment-level-chip" + (level.enabled ? "" : " is-off");
+      chip.textContent = momentLevelText(pack, level);
+      levels.appendChild(chip);
+    });
+
+    const actions = document.createElement("div");
+    actions.className = "moment-pack-actions";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "btn sm";
+    edit.textContent = "Edit";
+    edit.addEventListener("click", () => openMomentEditor(pack));
+    const first = pack.levels.find(level => level.enabled) || pack.levels[0];
+    const test = document.createElement("button");
+    test.type = "button";
+    test.className = "btn sm";
+    test.textContent = pack.trigger.type === "manual" ? "Run" : "Test";
+    test.disabled = !first;
+    test.addEventListener("click", () => {
+      if (!first) return;
+      if (pack.trigger.type === "manual") triggerMoment(pack, first);
+      else testMomentLevel(pack, first);
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "moment-pack-x";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", "Delete pack");
+    remove.addEventListener("click", async () => {
+      if (!confirm("Delete the pack “" + pack.name + "”?")) return;
+      momentSet.packs = momentSet.packs.filter(item => item.id !== pack.id);
+      await saveMoments();
+      renderMomentPacks();
+    });
+    actions.append(edit, test, remove);
+    card.append(head, levels, actions);
+    momentPacksEl.appendChild(card);
+  });
+}
+
+function applyMomentState(state) {
+  if (!state) return;
+  momentState = state;
+  const connected = Number(state.sourceConnected || 0);
+  momentSourceStatus.textContent = connected ? "Source connected" + (connected > 1 ? " · " + connected : "") : "Source not connected";
+  momentSourceStatus.classList.toggle("off", !connected);
+}
+
+function renderMomentToolbar() {
+  document.getElementById("moment-master").checked = momentSet.enabled !== false;
+  document.getElementById("moment-volume").value = String(momentSet.volume ?? 80);
+  document.getElementById("moment-fit").value = momentSet.fit || "cover";
+  document.getElementById("moment-max").value = String(momentSet.maxSeconds || 8);
+}
+
+function renderMoments() {
+  renderMomentToolbar();
+  renderMomentPacks();
+  renderMomentAssets();
+}
+
+async function loadMoments() {
+  try {
+    const response = await fetch("/api/moments", { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const data = await response.json();
+    if (data.moments) momentSet = data.moments;
+    momentAssets = Array.isArray(data.assets) ? data.assets : [];
+    applyMomentState(data.state);
+  } catch (error) {
+    momentSourceStatus.textContent = "Engine offline";
+    momentSourceStatus.classList.add("off");
+  }
+  renderMoments();
+}
+
+async function saveMoments() {
+  try {
+    const response = await fetch("/api/moments", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(momentSet)
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const data = await response.json();
+    if (data.moments) momentSet = data.moments;
+  } catch (error) {
+    toast("Could not save moments: " + error.message);
+  }
+  renderMomentToolbar();
+}
+
+function newMomentLevel(threshold, builtin) {
+  return {
+    id: "level-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6),
+    threshold,
+    enabled: true,
+    clip: { kind: "builtin", id: builtin || "gift-burst", file: "" },
+    volume: 100,
+    queue: ""
+  };
+}
+
+function newMomentPack(kind) {
+  const id = "pack-" + Date.now().toString(36);
+  if (kind === "giftCombo") {
+    const rose = (giftCatalog || []).find(gift => gift.name === "Rose") || (giftCatalog || [])[1] || { id: 5655, name: "Rose" };
+    return {
+      id,
+      name: "Gift combo",
+      enabled: true,
+      trigger: { type: "giftCombo", giftId: rose.id, giftName: rose.name },
+      levels: [newMomentLevel(10, "gift-burst"), newMomentLevel(50, "gift-burst"), newMomentLevel(100, "gift-burst")]
+    };
+  }
+  if (kind === "follows") return { id, name: "New followers", enabled: true, trigger: { type: "follows" }, levels: [newMomentLevel(5, "confetti"), newMomentLevel(10, "confetti"), newMomentLevel(25, "spotlight")] };
+  if (kind === "shares") return { id, name: "Shares", enabled: true, trigger: { type: "shares" }, levels: [newMomentLevel(10, "spotlight"), newMomentLevel(25, "spotlight"), newMomentLevel(50, "confetti")] };
+  if (kind === "likes") return { id, name: "Likes", enabled: true, trigger: { type: "likes" }, levels: [newMomentLevel(1000, "like-wave"), newMomentLevel(5000, "like-wave"), newMomentLevel(10000, "like-wave")] };
+  return { id, name: "By hand", enabled: true, trigger: { type: "manual" }, levels: [newMomentLevel(0, "spotlight")] };
+}
+
+function renderMomentGift() {
+  document.getElementById("moment-gift-selected").textContent = momentGift ? momentGift.name + " · ID " + momentGift.id : "No gift selected";
+  const input = document.getElementById("moment-gift-input");
+  if (momentGift && !input.value) input.value = momentGift.name;
+}
+
+function renderMomentGiftResults(query) {
+  const box = document.getElementById("moment-gift-results");
+  const needle = query.trim().toLowerCase();
+  if (!needle) {
+    box.hidden = true;
+    return;
+  }
+  const hits = (giftCatalog || []).filter(gift => gift.name.toLowerCase().includes(needle) || String(gift.id).includes(needle)).slice(0, 12);
+  box.innerHTML = "";
+  if (!hits.length) {
+    box.hidden = true;
+    return;
+  }
+  hits.forEach(gift => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.innerHTML = '<span>' + esc(gift.name) + '</span><small>ID ' + gift.id + "</small>";
+    button.addEventListener("click", () => {
+      momentGift = { id: gift.id, name: gift.name };
+      document.getElementById("moment-gift-input").value = gift.name;
+      renderMomentGift();
+      box.hidden = true;
+    });
+    box.appendChild(button);
+  });
+  box.hidden = false;
+}
+
+function renderMomentTriggerUI() {
+  const kind = document.getElementById("moment-trigger").value;
+  document.getElementById("moment-gift-field").hidden = kind !== "giftCombo";
+  if (kind === "giftCombo" && !momentGift) {
+    const rose = (giftCatalog || []).find(gift => gift.name === "Rose") || (giftCatalog || [])[1];
+    if (rose) {
+      momentGift = { id: rose.id, name: rose.name };
+      document.getElementById("moment-gift-input").value = rose.name;
+      renderMomentGift();
+    }
+  }
+  const note = document.getElementById("moment-trigger-note");
+  note.textContent = kind === "giftCombo"
+    ? "Tracks each viewer's combo for this gift. A second viewer starts their own combo."
+    : kind === "manual"
+      ? "Manual packs have no threshold. Run them from here or from the tray."
+      : "Counts reset when a new stream starts. Hype starts counting from the moment it connects.";
+}
+
+function momentLevelRow(level) {
+  const row = document.createElement("div");
+  row.className = "moment-level";
+  row.dataset.id = level.id;
+
+  const threshold = document.createElement("label");
+  threshold.className = "moment-threshold";
+  const kind = document.getElementById("moment-trigger").value;
+  if (kind === "manual") threshold.innerHTML = "<span class=\"item-sub\">Manual</span>";
+  else threshold.innerHTML = '<span class="item-sub">At</span><input class="input" type="number" min="1" data-k="threshold" value="' + Number(level.threshold || 1) + '">';
+
+  const clip = document.createElement("select");
+  clip.className = "select";
+  clip.dataset.k = "clip";
+  const selected = level.clip.kind === "file"
+    ? "file:" + level.clip.file
+    : "builtin:" + (level.clip.id || "gift-burst");
+  clip.innerHTML = momentClipOptions(momentAsset(level.clip.file) || level.clip.kind !== "file" ? selected : "file:__missing");
+  clip.addEventListener("change", () => {
+    const value = clip.value;
+    const preview = document.createElement("span");
+    preview.className = "moment-clip-note";
+    preview.textContent = value.startsWith("file:") ? "Local clip" : "Built-in animation";
+    row.querySelector(".moment-clip-note")?.remove();
+    row.appendChild(preview);
+  });
+
+  const volume = document.createElement("label");
+  volume.className = "moment-volume";
+  volume.innerHTML = '<span class="item-sub">Vol</span><input class="input" type="number" min="0" max="100" data-k="volume" value="' + Number(level.volume ?? 100) + '">';
+
+  const queue = document.createElement("select");
+  queue.className = "select";
+  queue.dataset.k = "queue";
+  queue.innerHTML = '<option value="">Use default</option><option value="queue">Queue</option><option value="interrupt">Interrupt</option><option value="skip">Skip if busy</option>';
+  queue.value = level.queue || "";
+
+  const enabled = document.createElement("label");
+  enabled.className = "switch-label";
+  enabled.innerHTML = '<span class="toggle"><input type="checkbox" data-k="enabled"' + (level.enabled !== false ? " checked" : "") + '><i></i></span>';
+
+  const preview = document.createElement("button");
+  preview.type = "button";
+  preview.className = "btn sm";
+  preview.textContent = "Preview";
+  preview.addEventListener("click", () => {
+    const draft = captureMomentLevel(row);
+    openMomentPreview(draft.clip, momentLabel(momentDraft, draft));
+  });
+
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "flow-action-x";
+  remove.textContent = "×";
+  remove.setAttribute("aria-label", "Remove level");
+  remove.addEventListener("click", () => row.remove());
+
+  row.append(threshold, clip, volume, queue, enabled, preview, remove);
+  return row;
+}
+
+function renderMomentLevels(levels) {
+  momentLevelList.innerHTML = "";
+  levels.forEach(level => momentLevelList.appendChild(momentLevelRow(level)));
+}
+
+function captureMomentLevel(row) {
+  const clipValue = row.querySelector('[data-k="clip"]').value;
+  const clip = clipValue.startsWith("file:")
+    ? { kind: "file", id: "", file: clipValue.slice(5) === "__missing" ? "" : clipValue.slice(5) }
+    : { kind: "builtin", id: clipValue.slice(8), file: "" };
+  const threshold = row.querySelector('[data-k="threshold"]');
+  return {
+    id: row.dataset.id,
+    threshold: threshold ? Number(threshold.value) || 1 : 0,
+    enabled: row.querySelector('[data-k="enabled"]').checked,
+    clip,
+    volume: Number(row.querySelector('[data-k="volume"]').value) || 0,
+    queue: row.querySelector('[data-k="queue"]').value
+  };
+}
+
+function captureMomentPack() {
+  return {
+    id: momentDraft.id,
+    name: document.getElementById("moment-pack-name").value.trim() || "Untitled pack",
+    enabled: momentDraft.enabled !== false,
+    trigger: {
+      type: document.getElementById("moment-trigger").value,
+      giftId: momentGift ? Number(momentGift.id) || 0 : 0,
+      giftName: momentGift ? momentGift.name : ""
+    },
+    levels: [...momentLevelList.querySelectorAll(".moment-level")].map(captureMomentLevel)
+  };
+}
+
+function openMomentEditor(pack) {
+  editingPackId = pack ? pack.id : null;
+  momentDraft = pack ? JSON.parse(JSON.stringify(pack)) : newMomentPack("manual");
+  document.getElementById("moment-editor-title").textContent = pack ? "Edit pack" : "New pack";
+  document.getElementById("moment-pack-name").value = momentDraft.name;
+  document.getElementById("moment-trigger").value = momentDraft.trigger.type || "manual";
+  momentGift = momentDraft.trigger.giftId
+    ? { id: momentDraft.trigger.giftId, name: momentDraft.trigger.giftName || "Gift" }
+    : null;
+  document.getElementById("moment-gift-input").value = momentGift ? momentGift.name : "";
+  renderMomentGift();
+  renderMomentTriggerUI();
+  renderMomentLevels(momentDraft.levels || []);
+  momentEditor.hidden = false;
+}
+
+function closeMomentEditor() {
+  momentEditor.hidden = true;
+  editingPackId = null;
+  momentDraft = null;
+  momentGift = null;
+}
+
+async function saveMomentPack() {
+  const pack = captureMomentPack();
+  const index = momentSet.packs.findIndex(item => item.id === pack.id);
+  if (index >= 0) momentSet.packs[index] = pack;
+  else momentSet.packs.push(pack);
+  closeMomentEditor();
+  await saveMoments();
+  renderMomentPacks();
+  toast("Pack saved");
+}
+
+function testMomentLevel(pack, level) {
+  if (momentState && Number(momentState.sourceConnected || 0) > 0) {
+    fetch("/api/moments/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ packId: pack.id, levelId: level.id })
+    }).then(async response => {
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data || !data.ok) throw new Error((data && data.error) || "HTTP " + response.status);
+      toast("Sent to the moments source");
+    }).catch(error => toast("Could not test the moment: " + error.message));
+    return;
+  }
+  openMomentPreview(level.clip, momentLabel(pack, level));
+}
+
+function triggerMoment(pack, level) {
+  fetch("/api/moments/trigger", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ packId: pack.id, levelId: level.id })
+  }).then(async response => {
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || !data.ok) throw new Error((data && data.error) || "HTTP " + response.status);
+    toast("Ran " + pack.name);
+  }).catch(error => toast("Could not run the moment: " + error.message));
+}
+
+function openMomentPreview(clip, label) {
+  const origin = location.protocol === "http:" || location.protocol === "https:" ? location.origin : "http://127.0.0.1:7788";
+  const params = new URLSearchParams({ preview: "1", muted: "1", label: label || "Moment" });
+  if (clip.kind === "file" && clip.file) {
+    params.set("file", "1");
+    params.set("url", "/media/moments/" + encodeURIComponent(clip.file));
+  } else {
+    params.set("builtin", clip.id || "gift-burst");
+  }
+  document.getElementById("moment-preview-label").textContent = label || "Moment";
+  document.getElementById("moment-preview-frame").src = origin + "/moments.html?" + params.toString();
+  document.getElementById("moment-preview").hidden = false;
+}
+
+function closeMomentPreview() {
+  document.getElementById("moment-preview").hidden = true;
+  document.getElementById("moment-preview-frame").src = "about:blank";
+}
+
+async function deleteMomentAsset(asset) {
+  if (!confirm("Delete the clip “" + asset.name + "”?")) return;
+  try {
+    const response = await fetch("/api/moments/assets/" + encodeURIComponent(asset.id), { method: "DELETE" });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || !data.ok) throw new Error((data && data.error) || "HTTP " + response.status);
+    momentAssets = momentAssets.filter(item => item.id !== asset.id);
+    renderMomentAssets();
+    toast("Clip deleted");
+  } catch (error) {
+    toast("Could not delete the clip: " + error.message);
+  }
+}
+
+function readMomentMetadata(file) {
+  return new Promise(resolve => {
+    const video = file.type.startsWith("video/");
+    const url = URL.createObjectURL(file);
+    const media = video ? document.createElement("video") : new Image();
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      const duration = video ? Number(media.duration) || 0 : 0;
+      const width = video ? media.videoWidth || 0 : media.naturalWidth || 0;
+      const height = video ? media.videoHeight || 0 : media.naturalHeight || 0;
+      URL.revokeObjectURL(url);
+      resolve({ duration, width, height });
+    };
+    media.onloadedmetadata = done;
+    media.onload = done;
+    media.onerror = done;
+    setTimeout(done, 5000);
+    if (video) {
+      media.preload = "metadata";
+      media.src = url;
+    } else {
+      media.src = url;
+    }
+  });
+}
+
+async function uploadMomentClip(file) {
+  if (!file) return;
+  if (file.size > 50 * 1024 * 1024) {
+    toast("Moment clips must be 50 MB or smaller");
+    return;
+  }
+  const button = document.getElementById("moment-upload");
+  button.disabled = true;
+  button.textContent = "Uploading…";
+  try {
+    const meta = await readMomentMetadata(file);
+    const form = new FormData();
+    form.append("name", file.name.replace(/\.[^.]+$/, ""));
+    form.append("file", file, file.name);
+    form.append("duration", String(meta.duration));
+    form.append("width", String(meta.width));
+    form.append("height", String(meta.height));
+    const response = await fetch("/api/moments/assets", { method: "POST", body: form });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || !data.ok) throw new Error((data && data.error) || "HTTP " + response.status);
+    momentAssets.push(data.asset);
+    renderMomentAssets();
+    toast("Clip uploaded");
+  } catch (error) {
+    toast("Could not upload the clip: " + error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Upload clip";
+    document.getElementById("moment-upload-input").value = "";
+  }
+}
+
+document.getElementById("moment-master")?.addEventListener("change", async event => {
+  momentSet.enabled = event.target.checked;
+  await saveMoments();
+});
+
+document.getElementById("moment-volume")?.addEventListener("change", async event => {
+  momentSet.volume = Number(event.target.value) || 0;
+  await saveMoments();
+});
+
+document.getElementById("moment-fit")?.addEventListener("change", async event => {
+  momentSet.fit = event.target.value;
+  await saveMoments();
+});
+
+document.getElementById("moment-max")?.addEventListener("change", async event => {
+  momentSet.maxSeconds = Number(event.target.value) || 8;
+  await saveMoments();
+});
+
+document.getElementById("moment-reset")?.addEventListener("click", async () => {
+  try {
+    const response = await fetch("/api/moments/reset", { method: "POST" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    toast("Moment counters reset for this stream");
+  } catch (error) {
+    toast("Could not reset the counters: " + error.message);
+  }
+});
+
+document.getElementById("moment-add")?.addEventListener("click", event => {
+  event.preventDefault();
+  momentPackMenu.hidden = !momentPackMenu.hidden;
+});
+
+document.querySelectorAll("[data-moment-pack]").forEach(button => {
+  button.addEventListener("click", () => {
+    const kind = button.dataset.momentPack;
+    momentPackMenu.hidden = true;
+    const pack = newMomentPack(kind);
+    momentSet.packs.push(pack);
+    openMomentEditor(pack);
+  });
+});
+
+document.addEventListener("click", event => {
+  if (!momentPackMenu || momentPackMenu.hidden) return;
+  if (!event.target.closest("#moment-add") && !event.target.closest("#moment-pack-menu")) momentPackMenu.hidden = true;
+});
+
+document.getElementById("moment-editor-close")?.addEventListener("click", closeMomentEditor);
+momentEditor?.addEventListener("click", event => {
+  if (event.target === momentEditor) closeMomentEditor();
+});
+document.getElementById("moment-trigger")?.addEventListener("change", () => {
+  renderMomentTriggerUI();
+  renderMomentLevels([...momentLevelList.querySelectorAll(".moment-level")].map(captureMomentLevel));
+});
+document.getElementById("moment-gift-input")?.addEventListener("input", event => renderMomentGiftResults(event.target.value));
+document.getElementById("moment-gift-input")?.addEventListener("focus", event => renderMomentGiftResults(event.target.value));
+document.getElementById("moment-level-add")?.addEventListener("click", () => {
+  const levels = [...momentLevelList.querySelectorAll(".moment-level")].map(captureMomentLevel);
+  const last = levels[levels.length - 1];
+  const kind = document.getElementById("moment-trigger").value;
+  const step = kind === "likes" ? 1000 : last && last.threshold >= 100 ? 50 : 10;
+  const threshold = last ? last.threshold + step : step;
+  const builtin = kind === "follows" ? "confetti" : kind === "likes" ? "like-wave" : kind === "shares" || kind === "manual" ? "spotlight" : "gift-burst";
+  momentLevelList.appendChild(momentLevelRow(newMomentLevel(threshold, builtin)));
+});
+document.getElementById("moment-save")?.addEventListener("click", saveMomentPack);
+document.getElementById("moment-pack-test")?.addEventListener("click", () => {
+  const pack = captureMomentPack();
+  const first = pack.levels.find(level => level.enabled);
+  if (!first) {
+    toast("Enable a level first");
+    return;
+  }
+  openMomentPreview(first.clip, momentLabel(pack, first));
+});
+
+document.getElementById("moment-preview-close")?.addEventListener("click", closeMomentPreview);
+document.getElementById("moment-preview")?.addEventListener("click", event => {
+  if (event.target === document.getElementById("moment-preview")) closeMomentPreview();
+});
+
+document.getElementById("moment-upload")?.addEventListener("click", () => document.getElementById("moment-upload-input").click());
+document.getElementById("moment-upload-input")?.addEventListener("change", event => uploadMomentClip(event.target.files[0]));
+
+loadMoments();
+setInterval(async () => {
+  try {
+    const response = await fetch("/api/moments/state", { cache: "no-store" });
+    if (response.ok) applyMomentState(await response.json());
+  } catch (error) { /* engine offline */ }
+}, 5000);
+
 // ---------- Command palette ----------
 const COMMANDS = [
   { group: "Go to", label: "Home", hint: "Status and recent activity", icon: "i-home", run: () => showScreen("home") },
@@ -3150,6 +3829,7 @@ const COMMANDS = [
   { group: "Go to", label: "Events", hint: "Live event console and replay", icon: "i-activity", run: () => showScreen("events") },
   { group: "Go to", label: "Alerts", hint: "Rules, media and sounds", icon: "i-bell", run: () => showScreen("alerts") },
   { group: "Go to", label: "Flow", hint: "Scheduled run-of-show cues", icon: "i-clock", feature: "flow", run: () => showScreen("flow") },
+  { group: "Go to", label: "Moments", hint: "Full-screen milestone clips", icon: "i-zap", feature: "moments", run: () => showScreen("moments") },
   { group: "Go to", label: "Overlays", hint: "Widgets and layout", icon: "i-layout", run: () => showScreen("overlays") },
   { group: "Go to", label: "Voices", hint: "Text to speech", icon: "i-mic", run: () => showScreen("voices") },
   { group: "Go to", label: "Viewers", hint: "Spoken welcomes", icon: "i-users", run: () => showScreen("viewers") },
@@ -3951,6 +4631,17 @@ function handleLiveMessage(event) {
     return;
   }
 
+  if (message.type === "moment-state") {
+    applyMomentState(message);
+    return;
+  }
+
+  if (message.type === "moment-assets" && Array.isArray(message.assets)) {
+    momentAssets = message.assets;
+    renderMomentAssets();
+    return;
+  }
+
   if (message.type === "flow") {
     if (message.flow) flowSet = message.flow;
     renderFlow();
@@ -4562,6 +5253,8 @@ function syncOverlayUrls() {
     const input = document.getElementById(id);
     if (input) input.value = url;
   });
+  const momentUrl = document.getElementById("moment-url");
+  if (momentUrl) momentUrl.value = origin + "/moments.html";
 }
 
 syncOverlayUrls();

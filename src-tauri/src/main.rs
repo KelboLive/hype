@@ -82,7 +82,11 @@ fn stop_dashboard(app: &tauri::AppHandle) {
     }
 }
 
-fn build_tray(app: &tauri::App, manual_cues: &[(String, String)]) -> tauri::Result<()> {
+fn build_tray(
+    app: &tauri::App,
+    manual_cues: &[(String, String)],
+    manual_moments: &[(String, String, String)],
+) -> tauri::Result<()> {
     let update = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open Hype", true, None::<&str>)?;
     let stop = MenuItem::with_id(app, "stop", "Stop speaking", true, None::<&str>)?;
@@ -106,6 +110,20 @@ fn build_tray(app: &tauri::App, manual_cues: &[(String, String)]) -> tauri::Resu
         }
         menu.append(&flow_menu)?;
     }
+    if !manual_moments.is_empty() {
+        let moment_menu = Submenu::with_id(app, "moment-menu", "Play moment", true)?;
+        for (pack_id, level_id, label) in manual_moments {
+            let item = MenuItem::with_id(
+                app,
+                format!("moment:{pack_id}:{level_id}"),
+                label,
+                true,
+                None::<&str>,
+            )?;
+            moment_menu.append(&item)?;
+        }
+        menu.append(&moment_menu)?;
+    }
     menu.append(&stop)?;
     menu.append(&quit)?;
 
@@ -117,6 +135,13 @@ fn build_tray(app: &tauri::App, manual_cues: &[(String, String)]) -> tauri::Resu
             let id = event.id.as_ref();
             if let Some(cue) = id.strip_prefix("flow-cue:") {
                 live_toolkit_engine::trigger_flow_cue(cue);
+                return;
+            }
+            if let Some(rest) = id.strip_prefix("moment:") {
+                let mut parts = rest.splitn(2, ':');
+                let pack_id = parts.next().unwrap_or("");
+                let level_id = parts.next().unwrap_or("");
+                live_toolkit_engine::trigger_moment(pack_id, level_id);
                 return;
             }
             match id {
@@ -201,6 +226,8 @@ fn main() {
                 history_path,
                 rules_path,
                 flows_path: data_dir.join("flows.json"),
+                moments_path: data_dir.join("moments.json"),
+                moments_dir: data_dir.join("moments"),
                 layout_path: data_dir.join("layout.json"),
                 sounds_dir: data_dir.join("sounds"),
                 audio_path: data_dir.join("audio.json"),
@@ -248,7 +275,35 @@ fn main() {
                             .unwrap_or_default()
                     })
                     .unwrap_or_default();
-            build_tray(app, &manual_cues)?;
+            let manual_moments: Vec<(String, String, String)> =
+                std::fs::read_to_string(data_dir.join("moments.json"))
+                    .ok()
+                    .and_then(|text| {
+                        serde_json::from_str::<live_toolkit_engine::MomentSet>(&text).ok()
+                    })
+                    .map(|set| {
+                        let mut list = Vec::new();
+                        for pack in &set.packs {
+                            if !pack.enabled || pack.trigger.kind != "manual" {
+                                continue;
+                            }
+                            let count = pack.levels.len();
+                            for (index, level) in pack.levels.iter().enumerate() {
+                                if !level.enabled {
+                                    continue;
+                                }
+                                let label = if count > 1 {
+                                    format!("{} {}", pack.name, index + 1)
+                                } else {
+                                    pack.name.clone()
+                                };
+                                list.push((pack.id.clone(), level.id.clone(), label));
+                            }
+                        }
+                        list
+                    })
+                    .unwrap_or_default();
+            build_tray(app, &manual_cues, &manual_moments)?;
             tauri::async_runtime::spawn(updater::serve(updater_state.clone()));
             updater::spawn_auto_check(updater_state.clone());
 

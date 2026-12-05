@@ -64,6 +64,8 @@ pub struct FeatureFlags {
     pub event_replay: bool,
     #[serde(default = "default_true")]
     pub flow: bool,
+    #[serde(default = "default_true")]
+    pub moments: bool,
 }
 
 impl Default for FeatureFlags {
@@ -76,6 +78,7 @@ impl Default for FeatureFlags {
             welcomes: true,
             event_replay: true,
             flow: true,
+            moments: true,
         }
     }
 }
@@ -95,6 +98,8 @@ pub struct Config {
     pub history_path: PathBuf,
     pub rules_path: PathBuf,
     pub flows_path: PathBuf,
+    pub moments_path: PathBuf,
+    pub moments_dir: PathBuf,
     pub layout_path: PathBuf,
     pub sounds_dir: PathBuf,
     pub audio_path: PathBuf,
@@ -368,6 +373,244 @@ struct FlowRuntime {
     last_run_at: i64,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MomentSet {
+    #[serde(default = "rules_version")]
+    pub version: u32,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_moment_volume")]
+    pub volume: u8,
+    #[serde(default = "default_moment_fit")]
+    pub fit: String,
+    #[serde(default = "default_moment_queue")]
+    pub queue: String,
+    #[serde(default = "default_moment_seconds")]
+    pub max_seconds: u32,
+    #[serde(default)]
+    pub packs: Vec<MomentPack>,
+}
+
+impl Default for MomentSet {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            enabled: true,
+            volume: 80,
+            fit: "cover".into(),
+            queue: "queue".into(),
+            max_seconds: 8,
+            packs: default_moment_packs(),
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MomentPack {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub trigger: MomentTrigger,
+    #[serde(default)]
+    pub levels: Vec<MomentLevel>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MomentTrigger {
+    #[serde(rename = "type", default)]
+    pub kind: String,
+    #[serde(default)]
+    pub gift_id: i64,
+    #[serde(default)]
+    pub gift_name: String,
+}
+
+impl Default for MomentTrigger {
+    fn default() -> Self {
+        Self {
+            kind: "manual".into(),
+            gift_id: 0,
+            gift_name: String::new(),
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MomentLevel {
+    pub id: String,
+    #[serde(default)]
+    pub threshold: i64,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub clip: MomentClip,
+    #[serde(default = "default_level_volume")]
+    pub volume: u8,
+    #[serde(default)]
+    pub queue: String,
+}
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct MomentClip {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub file: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MomentAsset {
+    pub id: String,
+    pub file: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub size: u64,
+    #[serde(default)]
+    pub duration: f64,
+    #[serde(default)]
+    pub width: u32,
+    #[serde(default)]
+    pub height: u32,
+    #[serde(default)]
+    pub uploaded_at: i64,
+}
+
+#[derive(Default)]
+struct MomentRuntime {
+    stream_key: i64,
+    follows: i64,
+    shares: i64,
+    likes_baseline: i64,
+    likes: i64,
+    combos: HashMap<String, ComboState>,
+    fired: HashSet<String>,
+    last_moment: String,
+    last_at: i64,
+}
+
+#[derive(Default, Clone)]
+struct ComboState {
+    repeat: i64,
+    last_at: i64,
+    fired: HashSet<i64>,
+}
+
+#[derive(Clone)]
+struct MomentPlayback {
+    volume: u8,
+    fit: String,
+    max_seconds: u32,
+    queue: String,
+}
+
+impl MomentPlayback {
+    fn from_set(set: &MomentSet) -> Self {
+        Self {
+            volume: set.volume,
+            fit: set.fit.clone(),
+            max_seconds: set.max_seconds,
+            queue: set.queue.clone(),
+        }
+    }
+}
+
+fn default_moment_volume() -> u8 {
+    80
+}
+
+fn default_level_volume() -> u8 {
+    100
+}
+
+fn default_moment_fit() -> String {
+    "cover".into()
+}
+
+fn default_moment_queue() -> String {
+    "queue".into()
+}
+
+fn default_moment_seconds() -> u32 {
+    8
+}
+
+fn moment_level(id: &str, threshold: i64, builtin: &str) -> MomentLevel {
+    MomentLevel {
+        id: id.into(),
+        threshold,
+        enabled: true,
+        clip: MomentClip {
+            kind: "builtin".into(),
+            id: builtin.into(),
+            file: String::new(),
+        },
+        volume: 100,
+        queue: String::new(),
+    }
+}
+
+fn default_moment_packs() -> Vec<MomentPack> {
+    vec![
+        MomentPack {
+            id: "rose-combo".into(),
+            name: "Rose combo".into(),
+            enabled: false,
+            trigger: MomentTrigger {
+                kind: "giftCombo".into(),
+                gift_id: 5655,
+                gift_name: "Rose".into(),
+            },
+            levels: vec![
+                moment_level("rose-10", 10, "gift-burst"),
+                moment_level("rose-50", 50, "gift-burst"),
+                moment_level("rose-100", 100, "gift-burst"),
+            ],
+        },
+        MomentPack {
+            id: "follows".into(),
+            name: "New followers".into(),
+            enabled: false,
+            trigger: MomentTrigger {
+                kind: "follows".into(),
+                ..MomentTrigger::default()
+            },
+            levels: vec![
+                moment_level("follows-5", 5, "confetti"),
+                moment_level("follows-10", 10, "confetti"),
+                moment_level("follows-25", 25, "spotlight"),
+            ],
+        },
+        MomentPack {
+            id: "likes".into(),
+            name: "Likes".into(),
+            enabled: false,
+            trigger: MomentTrigger {
+                kind: "likes".into(),
+                ..MomentTrigger::default()
+            },
+            levels: vec![
+                moment_level("likes-1000", 1000, "like-wave"),
+                moment_level("likes-5000", 5000, "like-wave"),
+                moment_level("likes-10000", 10000, "like-wave"),
+            ],
+        },
+    ]
+}
+
 #[derive(Default, Clone)]
 struct CueRuntime {
     runs: u32,
@@ -421,6 +664,23 @@ fn clock_target(time: &str, now: i64, day_offset: i64) -> Option<(i64, String)> 
         local.timestamp_millis(),
         date.format("%Y-%m-%d").to_string(),
     ))
+}
+
+fn moment_label(pack: &MomentPack, level: &MomentLevel) -> String {
+    match pack.trigger.kind.as_str() {
+        "giftCombo" => {
+            let gift = if pack.trigger.gift_name.is_empty() {
+                "Gift"
+            } else {
+                pack.trigger.gift_name.as_str()
+            };
+            format!("{gift} x{}", level.threshold)
+        }
+        "follows" => format!("+{} followers", level.threshold),
+        "shares" => format!("+{} shares", level.threshold),
+        "likes" => format!("{} likes", level.threshold),
+        _ => pack.name.clone(),
+    }
 }
 
 fn cue_trigger_label(cue: &Cue) -> String {
@@ -725,6 +985,45 @@ fn save_flow_set(path: &Path, set: &FlowSet) -> std::io::Result<()> {
     std::fs::write(path, text)
 }
 
+fn load_moment_set(path: &Path) -> MomentSet {
+    let loaded = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<MomentSet>(&text).ok());
+    match loaded {
+        Some(set) => set,
+        _ => {
+            let set = MomentSet::default();
+            let _ = save_moment_set(path, &set);
+            set
+        }
+    }
+}
+
+fn save_moment_set(path: &Path, set: &MomentSet) -> std::io::Result<()> {
+    let text = serde_json::to_string_pretty(set)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, text)
+}
+
+fn load_moment_assets(dir: &Path) -> Vec<MomentAsset> {
+    let path = dir.join("assets.json");
+    let list = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Vec<MomentAsset>>(&text).ok())
+        .unwrap_or_default();
+    list.into_iter()
+        .filter(|asset| dir.join(&asset.file).exists())
+        .collect()
+}
+
+fn save_moment_assets(dir: &Path, assets: &[MomentAsset]) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let text = serde_json::to_string_pretty(assets)?;
+    std::fs::write(dir.join("assets.json"), text)
+}
+
 fn parse_coins(value: &str) -> i64 {
     value
         .split_whitespace()
@@ -809,6 +1108,7 @@ impl SeenMessages {
 struct ClientHandle {
     tx: mpsc::UnboundedSender<String>,
     console: bool,
+    moment: bool,
 }
 
 struct AppState {
@@ -820,6 +1120,11 @@ struct AppState {
     flows_path: PathBuf,
     flows: Mutex<FlowSet>,
     flow_runtime: Mutex<FlowRuntime>,
+    moments_path: PathBuf,
+    moments_dir: PathBuf,
+    moments: Mutex<MomentSet>,
+    moment_runtime: Mutex<MomentRuntime>,
+    moment_assets: Mutex<Vec<MomentAsset>>,
     layout_path: PathBuf,
     layout: Mutex<Value>,
     sounds_dir: PathBuf,
@@ -859,6 +1164,9 @@ impl AppState {
             .unwrap_or_default();
         let rules = load_rule_set(&config.rules_path).rules;
         let flows = load_flow_set(&config.flows_path);
+        let moments = load_moment_set(&config.moments_path);
+        let _ = std::fs::create_dir_all(&config.moments_dir);
+        let moment_assets = load_moment_assets(&config.moments_dir);
         let layout = std::fs::read_to_string(&config.layout_path)
             .ok()
             .and_then(|text| serde_json::from_str::<Value>(&text).ok())
@@ -883,6 +1191,11 @@ impl AppState {
             flows_path: config.flows_path.clone(),
             flows: Mutex::new(flows),
             flow_runtime: Mutex::new(FlowRuntime::default()),
+            moments_path: config.moments_path.clone(),
+            moments_dir: config.moments_dir.clone(),
+            moments: Mutex::new(moments),
+            moment_runtime: Mutex::new(MomentRuntime::default()),
+            moment_assets: Mutex::new(moment_assets),
             layout_path: config.layout_path.clone(),
             layout: Mutex::new(layout),
             sounds_dir: config.sounds_dir.clone(),
@@ -1073,6 +1386,12 @@ impl AppState {
     fn replace_flows(&self, set: FlowSet) -> std::io::Result<()> {
         save_flow_set(&self.flows_path, &set)?;
         *self.flows.lock().unwrap() = set;
+        Ok(())
+    }
+
+    fn replace_moments(&self, set: MomentSet) -> std::io::Result<()> {
+        save_moment_set(&self.moments_path, &set)?;
+        *self.moments.lock().unwrap() = set;
         Ok(())
     }
 
@@ -1575,6 +1894,376 @@ impl AppState {
         })
     }
 
+    fn ensure_moment_stream(&self) {
+        let started = {
+            let status = self.status.lock().unwrap();
+            status.started_at.unwrap_or(0)
+        };
+        if started <= 0 {
+            return;
+        }
+        let mut rt = self.moment_runtime.lock().unwrap();
+        if rt.stream_key != started {
+            rt.stream_key = started;
+            rt.follows = 0;
+            rt.shares = 0;
+            rt.likes_baseline = 0;
+            rt.likes = 0;
+            rt.combos.clear();
+            rt.fired.clear();
+            rt.last_moment.clear();
+            rt.last_at = 0;
+        }
+    }
+
+    fn moment_source_count(&self) -> usize {
+        self.clients
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|client| client.moment)
+            .count()
+    }
+
+    fn moment_state_json(&self) -> Value {
+        let status = self.status.lock().unwrap().clone();
+        let features = self.features.lock().unwrap().clone();
+        let (enabled, volume, fit) = {
+            let set = self.moments.lock().unwrap();
+            (set.enabled, set.volume, set.fit.clone())
+        };
+        let (last, last_at, follows, shares, likes, combos) = {
+            let rt = self.moment_runtime.lock().unwrap();
+            (
+                rt.last_moment.clone(),
+                rt.last_at,
+                rt.follows,
+                rt.shares,
+                rt.likes,
+                rt.combos.len(),
+            )
+        };
+        json!({
+            "type": "moment-state",
+            "enabled": enabled && features.moments,
+            "volume": volume,
+            "fit": fit,
+            "sourceConnected": self.moment_source_count(),
+            "live": status.state == "live",
+            "follows": follows,
+            "shares": shares,
+            "likes": likes,
+            "combos": combos,
+            "last": if last.is_empty() {
+                Value::Null
+            } else {
+                json!({ "name": last, "at": last_at })
+            }
+        })
+    }
+
+    fn moment_dispatch(
+        &self,
+        pack: &MomentPack,
+        level: &MomentLevel,
+        playback: &MomentPlayback,
+        context: Value,
+        test: bool,
+    ) {
+        let clip = &level.clip;
+        let queue = if level.queue.is_empty() {
+            playback.queue.clone()
+        } else {
+            level.queue.clone()
+        };
+        let effective_volume = ((playback.volume as u32 * level.volume as u32) / 100).min(100) as u8;
+        let moment = json!({
+            "id": format!("{}:{}", pack.id, level.id),
+            "packId": pack.id,
+            "packName": pack.name,
+            "kind": if clip.kind.is_empty() { "builtin" } else { clip.kind.as_str() },
+            "builtin": clip.id,
+            "url": if clip.kind == "file" && !clip.file.is_empty() {
+                format!("/media/moments/{}", clip.file)
+            } else {
+                String::new()
+            },
+            "fit": playback.fit,
+            "volume": effective_volume,
+            "maxSeconds": playback.max_seconds,
+            "queue": queue,
+            "context": context,
+            "test": test
+        });
+        self.broadcast_all(&json!({ "type": "moment", "moment": moment }));
+        if !test {
+            let label = moment_label(pack, level);
+            let mut rt = self.moment_runtime.lock().unwrap();
+            rt.last_moment = if label == pack.name {
+                pack.name.clone()
+            } else {
+                format!("{} · {}", pack.name, label)
+            };
+            rt.last_at = now_ms();
+        }
+        self.broadcast_all(&self.moment_state_json());
+    }
+
+    fn check_counter_moment(&self, kind: &str, value: i64) {
+        if value <= 0 {
+            return;
+        }
+        if !self.features.lock().unwrap().moments {
+            return;
+        }
+        self.ensure_moment_stream();
+        let mut chosen: Option<(MomentPack, MomentLevel, MomentPlayback)> = None;
+        {
+            let set = self.moments.lock().unwrap();
+            if !set.enabled {
+                return;
+            }
+            let mut rt = self.moment_runtime.lock().unwrap();
+            for pack in &set.packs {
+                if !pack.enabled || pack.trigger.kind != kind {
+                    continue;
+                }
+                let mut best: Option<&MomentLevel> = None;
+                for level in &pack.levels {
+                    if !level.enabled || level.threshold <= 0 || value < level.threshold {
+                        continue;
+                    }
+                    let key = format!("{}:{}", pack.id, level.id);
+                    if rt.fired.contains(&key) {
+                        continue;
+                    }
+                    if best
+                        .map(|current| level.threshold > current.threshold)
+                        .unwrap_or(true)
+                    {
+                        best = Some(level);
+                    }
+                }
+                if let Some(level) = best {
+                    for candidate in &pack.levels {
+                        if candidate.enabled && candidate.threshold <= level.threshold {
+                            rt.fired.insert(format!("{}:{}", pack.id, candidate.id));
+                        }
+                    }
+                    chosen = Some((pack.clone(), level.clone(), MomentPlayback::from_set(&set)));
+                    break;
+                }
+            }
+        }
+        if let Some((pack, level, playback)) = chosen {
+            let context = json!({
+                "type": "moment",
+                "trigger": kind,
+                "value": value,
+                "threshold": level.threshold,
+                "label": moment_label(&pack, &level)
+            });
+            self.moment_dispatch(&pack, &level, &playback, context, false);
+        }
+    }
+
+    fn check_follow_moment(&self) {
+        self.ensure_moment_stream();
+        let value = {
+            let mut rt = self.moment_runtime.lock().unwrap();
+            rt.follows += 1;
+            rt.follows
+        };
+        self.check_counter_moment("follows", value);
+    }
+
+    fn check_share_moment(&self) {
+        self.ensure_moment_stream();
+        let value = {
+            let mut rt = self.moment_runtime.lock().unwrap();
+            rt.shares += 1;
+            rt.shares
+        };
+        self.check_counter_moment("shares", value);
+    }
+
+    fn check_like_moment(&self, total: i64) {
+        if total <= 0 {
+            return;
+        }
+        self.ensure_moment_stream();
+        let value = {
+            let mut rt = self.moment_runtime.lock().unwrap();
+            if rt.likes_baseline <= 0 {
+                rt.likes_baseline = total;
+                return;
+            }
+            rt.likes = (total - rt.likes_baseline).max(0);
+            rt.likes
+        };
+        self.check_counter_moment("likes", value);
+    }
+
+    fn check_gift_moment(&self, event: &Value) {
+        if !self.features.lock().unwrap().moments {
+            return;
+        }
+        let user = event.get("user").cloned().unwrap_or_else(|| json!({}));
+        let user_id = user
+            .get("uniqueId")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .or_else(|| user.get("nickname").and_then(Value::as_str))
+            .unwrap_or("viewer");
+        let gift_id = event.get("giftId").and_then(Value::as_i64).unwrap_or(0);
+        let gift_name = event
+            .get("giftName")
+            .and_then(Value::as_str)
+            .unwrap_or("Gift");
+        let repeat = event
+            .get("repeatCount")
+            .and_then(Value::as_i64)
+            .unwrap_or(1)
+            .max(1);
+        let streaking = event
+            .get("streaking")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let key = format!("{user_id}:{gift_id}");
+        let now = now_ms();
+        let gift_image = event
+            .get("giftImage")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+
+        self.ensure_moment_stream();
+        let mut chosen: Option<(MomentPack, MomentLevel, MomentPlayback)> = None;
+        {
+            let set = self.moments.lock().unwrap();
+            if !set.enabled {
+                return;
+            }
+            let mut rt = self.moment_runtime.lock().unwrap();
+            if rt.combos.len() > 4096 {
+                rt.combos
+                    .retain(|_, combo| now - combo.last_at < 120_000);
+            }
+            let entry = rt.combos.entry(key.clone()).or_default();
+            if entry.last_at > 0 && now - entry.last_at > 8_000 {
+                entry.repeat = 0;
+                entry.fired.clear();
+            }
+            entry.last_at = now;
+            entry.repeat = entry.repeat.max(repeat);
+
+            let mut best: Option<(MomentPack, MomentLevel)> = None;
+            for pack in &set.packs {
+                if !pack.enabled || pack.trigger.kind != "giftCombo" {
+                    continue;
+                }
+                let matches = if pack.trigger.gift_id > 0 {
+                    pack.trigger.gift_id == gift_id
+                } else {
+                    !pack.trigger.gift_name.is_empty()
+                        && pack.trigger.gift_name.eq_ignore_ascii_case(gift_name)
+                };
+                if !matches {
+                    continue;
+                }
+                for level in &pack.levels {
+                    if !level.enabled
+                        || level.threshold <= 0
+                        || entry.repeat < level.threshold
+                        || entry.fired.contains(&level.threshold)
+                    {
+                        continue;
+                    }
+                    if best
+                        .as_ref()
+                        .map(|(_, current)| level.threshold > current.threshold)
+                        .unwrap_or(true)
+                    {
+                        best = Some((pack.clone(), level.clone()));
+                    }
+                }
+            }
+
+            if let Some((pack, level)) = best {
+                for candidate in &pack.levels {
+                    if candidate.enabled && candidate.threshold <= level.threshold {
+                        entry.fired.insert(candidate.threshold);
+                    }
+                }
+                chosen = Some((pack, level, MomentPlayback::from_set(&set)));
+            }
+            if !streaking {
+                rt.combos.remove(&key);
+            }
+        }
+
+        if let Some((pack, level, playback)) = chosen {
+            let context = json!({
+                "type": "moment",
+                "trigger": "giftCombo",
+                "value": repeat,
+                "threshold": level.threshold,
+                "user": user.get("nickname").and_then(Value::as_str).unwrap_or(user_id),
+                "giftName": gift_name,
+                "giftImage": gift_image,
+                "label": moment_label(&pack, &level)
+            });
+            self.moment_dispatch(&pack, &level, &playback, context, false);
+        }
+    }
+
+    fn run_moment_manual(
+        self: &Arc<Self>,
+        pack_id: &str,
+        level_id: &str,
+        test: bool,
+    ) -> Result<(), String> {
+        if !self.features.lock().unwrap().moments {
+            return Err("Moments are disabled in Features".into());
+        }
+        let set = self.moments.lock().unwrap();
+        if !set.enabled && !test {
+            return Err("Moments are paused".into());
+        }
+        let mut found: Option<(MomentPack, MomentLevel)> = None;
+        for pack in &set.packs {
+            if !pack_id.is_empty() && pack.id != pack_id {
+                continue;
+            }
+            for level in &pack.levels {
+                if level.id == level_id {
+                    found = Some((pack.clone(), level.clone()));
+                    break;
+                }
+            }
+            if found.is_some() {
+                break;
+            }
+        }
+        let (pack, level) = found.ok_or_else(|| "Moment not found".to_string())?;
+        if !test && !pack.enabled {
+            return Err("This pack is turned off".into());
+        }
+        if !level.enabled {
+            return Err("This level is turned off".into());
+        }
+        let playback = MomentPlayback::from_set(&set);
+        drop(set);
+        let context = json!({
+            "type": "moment",
+            "trigger": pack.trigger.kind,
+            "threshold": level.threshold,
+            "label": moment_label(&pack, &level),
+            "manual": true
+        });
+        self.moment_dispatch(&pack, &level, &playback, context, test);
+        Ok(())
+    }
+
     fn spawn_tts(self: &Arc<Self>, config: Value, event: Value) {
         let state = self.clone();
         let epoch = audio::playback_epoch();
@@ -1988,6 +2677,7 @@ fn handle_follow(state: &Arc<AppState>, message: WebcastSocialMessage) -> bool {
         "user": user_full,
         "visits": visits
     }));
+    state.check_follow_moment();
 
     true
 }
@@ -2011,6 +2701,7 @@ fn handle_share(state: &Arc<AppState>, message: WebcastSocialMessage) -> bool {
         counts.total += 1;
         counts.share += 1;
     }
+    state.check_share_moment();
 
     true
 }
@@ -2055,7 +2746,8 @@ fn handle_gift(state: &Arc<AppState>, message: WebcastGiftMessage) -> bool {
         "totalDiamonds": diamonds,
         "streaking": !message.is_streak_over()
     });
-    state.emit_console(event);
+    state.emit_console(event.clone());
+    state.check_gift_moment(&event);
 
     {
         let mut counts = state.counts.lock().unwrap();
@@ -2106,6 +2798,7 @@ fn handle_like(state: &Arc<AppState>, message: WebcastLikeMessage) -> bool {
             "totalLikeCount": message.total_like_count
         });
         state.emit_console(event);
+        state.check_like_moment(message.total_like_count);
     }
 
     {
@@ -2323,6 +3016,30 @@ async fn api_status(State(state): State<Arc<AppState>>) -> impl IntoResponse {
 }
 
 const SOUND_MAX_BYTES: usize = 32 * 1024 * 1024;
+const MOMENT_MAX_BYTES: usize = 50 * 1024 * 1024;
+
+fn moment_extension(filename: &str, content_type: &str) -> Option<(&'static str, &'static str)> {
+    let ext = Path::new(filename)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "mp4" | "m4v" => Some(("mp4", "video")),
+        "webm" => Some(("webm", "video")),
+        "gif" => Some(("gif", "image")),
+        "png" => Some(("png", "image")),
+        "webp" => Some(("webp", "image")),
+        _ => match content_type.to_ascii_lowercase().as_str() {
+            "video/mp4" => Some(("mp4", "video")),
+            "video/webm" => Some(("webm", "video")),
+            "image/gif" => Some(("gif", "image")),
+            "image/png" => Some(("png", "image")),
+            "image/webp" => Some(("webp", "image")),
+            _ => None,
+        },
+    }
+}
 
 fn load_sounds_index(sounds_dir: &Path) -> Vec<Value> {
     let text = match std::fs::read_to_string(sounds_dir.join("index.json")) {
@@ -2745,7 +3462,11 @@ async fn api_features_put(
     Json(flags): Json<FeatureFlags>,
 ) -> Response {
     match state.replace_features(flags.clone()) {
-        Ok(()) => Json(json!({ "ok": true, "features": flags })).into_response(),
+        Ok(()) => {
+            state.broadcast_all(&state.moment_state_json());
+            state.broadcast_all(&state.flow_state_json());
+            Json(json!({ "ok": true, "features": flags })).into_response()
+        }
         Err(error) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "ok": false, "error": error.to_string() })),
@@ -2805,6 +3526,297 @@ async fn api_flow_run(
             Json(json!({ "ok": false, "error": error })),
         )
             .into_response(),
+    }
+}
+
+async fn api_moments(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let moments = state.moments.lock().unwrap().clone();
+    let assets = state.moment_assets.lock().unwrap().clone();
+    Json(json!({
+        "ok": true,
+        "moments": moments,
+        "assets": assets,
+        "state": state.moment_state_json()
+    }))
+}
+
+async fn api_moments_put(
+    State(state): State<Arc<AppState>>,
+    Json(set): Json<MomentSet>,
+) -> Response {
+    match state.replace_moments(set.clone()) {
+        Ok(()) => {
+            state.broadcast_all(&state.moment_state_json());
+            Json(json!({ "ok": true, "moments": set })).into_response()
+        }
+        Err(error) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": error.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn api_moments_state(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    Json(state.moment_state_json())
+}
+
+async fn api_moments_test(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<Value>,
+) -> Response {
+    let pack_id = body.get("packId").and_then(Value::as_str).unwrap_or("");
+    let level_id = body.get("levelId").and_then(Value::as_str).unwrap_or("");
+    match state.run_moment_manual(pack_id, level_id, true) {
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(error) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": error })),
+        )
+            .into_response(),
+    }
+}
+
+async fn api_moments_trigger(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<Value>,
+) -> Response {
+    let pack_id = body.get("packId").and_then(Value::as_str).unwrap_or("");
+    let level_id = body.get("levelId").and_then(Value::as_str).unwrap_or("");
+    match state.run_moment_manual(pack_id, level_id, false) {
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(error) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": error })),
+        )
+            .into_response(),
+    }
+}
+
+async fn api_moments_reset(State(state): State<Arc<AppState>>) -> Response {
+    {
+        let mut rt = state.moment_runtime.lock().unwrap();
+        rt.follows = 0;
+        rt.shares = 0;
+        rt.likes_baseline = 0;
+        rt.likes = 0;
+        rt.combos.clear();
+        rt.fired.clear();
+        rt.last_moment.clear();
+        rt.last_at = 0;
+    }
+    state.broadcast_all(&state.moment_state_json());
+    Json(json!({ "ok": true })).into_response()
+}
+
+async fn api_moments_upload(
+    State(state): State<Arc<AppState>>,
+    mut multipart: Multipart,
+) -> Response {
+    let mut name = String::new();
+    let mut filename = String::new();
+    let mut content_type = String::new();
+    let mut duration = 0.0f64;
+    let mut width = 0u32;
+    let mut height = 0u32;
+    let mut data: Option<Vec<u8>> = None;
+
+    loop {
+        match multipart.next_field().await {
+            Ok(Some(field)) => {
+                let field_name = field.name().unwrap_or("").to_string();
+                match field_name.as_str() {
+                    "file" => {
+                        filename = field.file_name().unwrap_or("").to_string();
+                        content_type = field.content_type().unwrap_or("").to_string();
+                        match field.bytes().await {
+                            Ok(bytes) => data = Some(bytes.to_vec()),
+                            Err(error) => {
+                                return (
+                                    StatusCode::BAD_REQUEST,
+                                    Json(json!({ "ok": false, "error": error.to_string() })),
+                                )
+                                    .into_response();
+                            }
+                        }
+                    }
+                    "name" => name = field.text().await.unwrap_or_default(),
+                    "duration" => {
+                        duration = field
+                            .text()
+                            .await
+                            .ok()
+                            .and_then(|value| value.parse::<f64>().ok())
+                            .unwrap_or(0.0);
+                    }
+                    "width" => {
+                        width = field
+                            .text()
+                            .await
+                            .ok()
+                            .and_then(|value| value.parse::<u32>().ok())
+                            .unwrap_or(0);
+                    }
+                    "height" => {
+                        height = field
+                            .text()
+                            .await
+                            .ok()
+                            .and_then(|value| value.parse::<u32>().ok())
+                            .unwrap_or(0);
+                    }
+                    _ => {
+                        let _ = field.bytes().await;
+                    }
+                }
+            }
+            Ok(None) => break,
+            Err(error) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "ok": false, "error": error.to_string() })),
+                )
+                    .into_response();
+            }
+        }
+    }
+
+    let Some(bytes) = data else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "missing file field" })),
+        )
+            .into_response();
+    };
+    if bytes.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "the file is empty" })),
+        )
+            .into_response();
+    }
+    if bytes.len() > MOMENT_MAX_BYTES {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(json!({ "ok": false, "error": "moment clips must be 50 MB or smaller" })),
+        )
+            .into_response();
+    }
+    let Some((ext, kind)) = moment_extension(&filename, &content_type) else {
+        return (
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Json(json!({
+                "ok": false,
+                "error": "use an MP4, WebM, GIF, PNG or WebP file"
+            })),
+        )
+            .into_response();
+    };
+
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let file = format!("{id}.{ext}");
+    if let Err(error) = tokio::fs::write(state.moments_dir.join(&file), &bytes).await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": error.to_string() })),
+        )
+            .into_response();
+    }
+
+    if name.trim().is_empty() {
+        name = Path::new(&filename)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().to_string())
+            .unwrap_or_else(|| "Moment clip".into());
+    }
+    let asset = MomentAsset {
+        id: id.clone(),
+        file,
+        name: name.trim().to_string(),
+        kind: kind.into(),
+        size: bytes.len() as u64,
+        duration: if duration.is_finite() {
+            duration.max(0.0)
+        } else {
+            0.0
+        },
+        width,
+        height,
+        uploaded_at: now_ms(),
+    };
+
+    let assets = {
+        let mut list = state.moment_assets.lock().unwrap();
+        list.push(asset.clone());
+        let _ = save_moment_assets(&state.moments_dir, &list);
+        list.clone()
+    };
+    state.broadcast_all(&json!({ "type": "moment-assets", "assets": assets }));
+    Json(json!({ "ok": true, "asset": asset })).into_response()
+}
+
+async fn api_moments_asset_delete(
+    State(state): State<Arc<AppState>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let set = state.moments.lock().unwrap().clone();
+    let assets = state.moment_assets.lock().unwrap().clone();
+    let Some(asset) = assets.iter().find(|asset| asset.id == id).cloned() else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "ok": false, "error": "clip not found" })),
+        )
+            .into_response();
+    };
+    let used = set.packs.iter().any(|pack| {
+        pack.levels
+            .iter()
+            .any(|level| level.clip.kind == "file" && level.clip.file == asset.file)
+    });
+    if used {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({ "ok": false, "error": "this clip is used by a moment level" })),
+        )
+            .into_response();
+    }
+    let _ = tokio::fs::remove_file(state.moments_dir.join(&asset.file)).await;
+    let remaining = {
+        let mut list = state.moment_assets.lock().unwrap();
+        list.retain(|item| item.id != id);
+        let _ = save_moment_assets(&state.moments_dir, &list);
+        list.clone()
+    };
+    state.broadcast_all(&json!({ "type": "moment-assets", "assets": remaining }));
+    Json(json!({ "ok": true })).into_response()
+}
+
+async fn api_moment_file(
+    State(state): State<Arc<AppState>>,
+    AxPath(file): AxPath<String>,
+) -> Response {
+    let safe = Path::new(&file)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| name == file)
+        .unwrap_or(false);
+    if !safe || file.is_empty() || moment_extension(&file, "").is_none() {
+        return (StatusCode::BAD_REQUEST, "Bad moment path").into_response();
+    }
+    match tokio::fs::read(state.moments_dir.join(&file)).await {
+        Ok(bytes) => {
+            let mut headers = HeaderMap::new();
+            headers.insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static(mime_for(Path::new(&file))),
+            );
+            headers.insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=31536000, immutable"),
+            );
+            (headers, bytes).into_response()
+        }
+        Err(_) => (StatusCode::NOT_FOUND, "Not found").into_response(),
     }
 }
 
@@ -2991,7 +4003,19 @@ async fn api_rules_simulate(
     State(state): State<Arc<AppState>>,
     Json(event): Json<Value>,
 ) -> Response {
-    state.emit_console(event);
+    state.emit_console(event.clone());
+    match event.get("type").and_then(Value::as_str).unwrap_or("") {
+        "gift" => state.check_gift_moment(&event),
+        "follow" => state.check_follow_moment(),
+        "share" => state.check_share_moment(),
+        "like" => state.check_like_moment(
+            event
+                .get("totalLikeCount")
+                .and_then(Value::as_i64)
+                .unwrap_or(0),
+        ),
+        _ => {}
+    }
     Json(json!({ "ok": true })).into_response()
 }
 
@@ -3036,6 +4060,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>) {
             ClientHandle {
                 tx: tx.clone(),
                 console: false,
+                moment: false,
             },
         );
     }
@@ -3058,7 +4083,18 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>) {
         let Ok(value) = serde_json::from_str::<Value>(text.as_str()) else {
             continue;
         };
-        if value.get("type").and_then(|kind| kind.as_str()) != Some("console") {
+        let kind = value.get("type").and_then(|kind| kind.as_str()).unwrap_or("");
+        if kind == "client" {
+            let role = value.get("role").and_then(|role| role.as_str()).unwrap_or("");
+            if role == "moments" {
+                if let Some(client) = state.clients.lock().unwrap().get_mut(&id) {
+                    client.moment = true;
+                }
+                state.broadcast_all(&state.moment_state_json());
+            }
+            continue;
+        }
+        if kind != "console" {
             continue;
         }
 
@@ -3085,6 +4121,8 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>) {
 
     state.clients.lock().unwrap().remove(&id);
     writer.abort();
+    let moment_state = state.moment_state_json();
+    state.broadcast_all(&moment_state);
 }
 
 async fn static_handler(State(state): State<Arc<AppState>>, uri: Uri) -> Response {
@@ -3149,7 +4187,8 @@ fn mime_for(path: &Path) -> &'static str {
         "m4a" => "audio/mp4",
         "aac" => "audio/aac",
         "flac" => "audio/flac",
-        "webm" => "audio/webm",
+        "webm" => "video/webm",
+        "mp4" | "m4v" => "video/mp4",
         "opus" => "audio/ogg",
         _ => "application/octet-stream",
     }
@@ -3161,12 +4200,25 @@ pub fn stop_tts() {
 }
 
 static FLOW_TRIGGER: OnceLock<mpsc::UnboundedSender<String>> = OnceLock::new();
+static MOMENT_TRIGGER: OnceLock<mpsc::UnboundedSender<(String, String)>> = OnceLock::new();
 
 /// Runs a manual cue by id. Used by the tray menu.
 pub fn trigger_flow_cue(id: &str) -> bool {
     FLOW_TRIGGER
         .get()
         .map(|sender| sender.send(id.to_string()).is_ok())
+        .unwrap_or(false)
+}
+
+/// Runs a manual moment by pack and level id. Used by the tray menu.
+pub fn trigger_moment(pack_id: &str, level_id: &str) -> bool {
+    MOMENT_TRIGGER
+        .get()
+        .map(|sender| {
+            sender
+                .send((pack_id.to_string(), level_id.to_string()))
+                .is_ok()
+        })
         .unwrap_or(false)
 }
 
@@ -3188,6 +4240,19 @@ pub async fn run(config: Config, listener: std::net::TcpListener) -> anyhow::Res
             while let Some(id) = flow_rx.recv().await {
                 if let Err(error) = state.run_cue_manual(&id, false) {
                     eprintln!("[flow] {error}");
+                }
+            }
+        });
+    }
+
+    let (moment_tx, mut moment_rx) = mpsc::unbounded_channel::<(String, String)>();
+    let _ = MOMENT_TRIGGER.set(moment_tx);
+    {
+        let state = state.clone();
+        tokio::spawn(async move {
+            while let Some((pack_id, level_id)) = moment_rx.recv().await {
+                if let Err(error) = state.run_moment_manual(&pack_id, &level_id, false) {
+                    eprintln!("[moment] {error}");
                 }
             }
         });
@@ -3220,6 +4285,14 @@ pub async fn run(config: Config, listener: std::net::TcpListener) -> anyhow::Res
         .route("/api/flow/state", get(api_flow_state))
         .route("/api/flow/run", post(api_flow_run))
         .route("/api/flow/reset", post(api_flow_reset))
+        .route("/api/moments", get(api_moments).put(api_moments_put))
+        .route("/api/moments/state", get(api_moments_state))
+        .route("/api/moments/test", post(api_moments_test))
+        .route("/api/moments/trigger", post(api_moments_trigger))
+        .route("/api/moments/reset", post(api_moments_reset))
+        .route("/api/moments/assets", post(api_moments_upload))
+        .route("/api/moments/assets/{id}", delete(api_moments_asset_delete))
+        .route("/media/moments/{file}", get(api_moment_file))
         .route("/api/layout", get(api_layout).put(api_layout_put))
         .route("/api/sounds", get(api_sounds).post(api_sounds_upload))
         .route("/api/sounds/{id}", delete(api_sounds_delete))
@@ -3231,7 +4304,9 @@ pub async fn run(config: Config, listener: std::net::TcpListener) -> anyhow::Res
         .route("/api/voices", get(api_voices))
         .route("/api/voices/install", post(api_voices_install))
         .route("/api/voices/remove", post(api_voices_remove))
-        .layer(DefaultBodyLimit::max(SOUND_MAX_BYTES + 1024 * 1024))
+        .layer(DefaultBodyLimit::max(
+            SOUND_MAX_BYTES.max(MOMENT_MAX_BYTES) + 1024 * 1024,
+        ))
         .fallback(static_handler)
         .with_state(state);
 

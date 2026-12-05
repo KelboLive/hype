@@ -2727,3 +2727,57 @@ h3 { font-weight: 600; letter-spacing: -0.01em; }
   .flow-cue { flex-wrap: wrap; }
   .flow-cue-buttons { width: 100%; justify-content: flex-end; }
 }
+
+/* Hype Moments */
+.moment-toolbar { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; position: relative; }
+.moment-toolbar .field { min-width: 130px; }
+.moment-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.moment-pack-card { display: flex; flex-direction: column; gap: 12px; padding: 15px; border: 1px solid var(--border); border-radius: 15px; background: linear-gradient(150deg, rgba(255,255,255,.025), transparent 55%), var(--panel); transition: border-color .2s, opacity .2s; }
+.moment-pack-card:hover { border-color: var(--border-strong); }
+.moment-pack-card.is-off { opacity: .62; }
+.moment-pack-head { display: flex; align-items: center; gap: 11px; }
+.moment-pack-icon { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 11px; background: var(--accent-soft); color: var(--accent); }
+.moment-pack-icon .icon { width: 18px; height: 18px; }
+.moment-pack-info { flex: 1; min-width: 0; }
+.moment-pack-info b { display: block; font: 650 14px "Bricolage Grotesque", sans-serif; letter-spacing: -.015em; }
+.moment-pack-info small { display: block; margin-top: 2px; color: var(--text-2); font-size: 11px; }
+.moment-pack-levels { display: flex; flex-wrap: wrap; gap: 5px; }
+.moment-level-chip { padding: 3px 8px; border-radius: 999px; background: var(--panel-3); color: var(--text-2); font: 700 9.5px "Space Grotesk", sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+.moment-level-chip.is-off { opacity: .45; text-decoration: line-through; }
+.moment-pack-actions { display: flex; align-items: center; gap: 6px; }
+.moment-pack-actions .btn { padding: 5px 9px; font-size: 11px; }
+.moment-pack-x { border: 0; background: transparent; color: var(--text-3); font-size: 17px; cursor: pointer; padding: 2px 5px; margin-left: auto; }
+.moment-pack-x:hover { color: var(--danger, #fb7185); }
+.moment-pack-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column; min-width: 250px; }
+.moment-pack-menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px; border: 0; border-radius: 9px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.moment-pack-menu button:hover { background: var(--panel-2); }
+.moment-pack-menu b { font-size: 12.5px; }
+.moment-pack-menu small { color: var(--text-2); font-size: 11px; }
+
+.moment-gift-search { position: relative; }
+.moment-gift-results { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 25; max-height: 260px; overflow: auto; padding: 5px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--panel-solid); box-shadow: var(--shadow); }
+.moment-gift-results button { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.moment-gift-results button:hover { background: var(--panel-2); }
+.moment-gift-results small { color: var(--text-3); }
+
+.moment-levels { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.moment-level { display: flex; align-items: center; gap: 8px; padding: 9px; border: 1px solid var(--border); border-radius: 11px; background: var(--panel-2); flex-wrap: wrap; }
+.moment-level .input { width: 82px; }
+.moment-level .select { min-width: 130px; }
+.moment-threshold, .moment-volume { display: flex; align-items: center; gap: 5px; }
+.moment-threshold .input, .moment-volume .input { width: 74px; }
+.moment-clip-note { color: var(--text-3); font-size: 10.5px; }
+.moment-editor { width: min(820px, 95vw); }
+.moment-preview { width: min(460px, 94vw); border-radius: 18px; border: 1px solid var(--border-strong); background: var(--panel-solid); box-shadow: var(--shadow); overflow: hidden; }
+.moment-preview iframe { display: block; width: 100%; aspect-ratio: 9 / 16; max-height: 78vh; border: 0; background: #070b12; }
+.moment-assets { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.moment-asset { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; background: var(--panel-2); }
+.moment-asset-thumb { width: 38px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 8px; background: var(--panel-3); color: var(--accent); font: 700 9px "Space Grotesk", sans-serif; letter-spacing: .06em; }
+.moment-asset-info { flex: 1; min-width: 0; }
+.moment-asset-info b { display: block; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.moment-asset-info small { display: block; color: var(--text-2); font-size: 11px; margin-top: 1px; }
+
+@media (max-width: 1000px) {
+  .moment-grid { grid-template-columns: 1fr; }
+  .moment-toolbar .row { margin-left: 0; }
+}

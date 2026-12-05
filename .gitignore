@@ -18,6 +18,9 @@ rules.json
 **/rules.json
 flows.json
 **/flows.json
+moments.json
+**/moments.json
+/spike-rust/moments/
 layout.json
 **/layout.json
 audio.json

@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hype moments</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+  * { box-sizing: border-box; }
+  #stage { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; }
+  .moment-layer {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    overflow: hidden; pointer-events: none;
+  }
+  .moment-layer.active { display: flex; }
+  .moment-layer.out { animation: layerOut .25s ease forwards; }
+  @keyframes layerOut { to { opacity: 0; } }
+
+  .moment-content { position: absolute; inset: 0; display: grid; place-items: center; }
+  .moment-video, .moment-image {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  }
+  .moment-video.contain, .moment-image.contain { object-fit: contain; }
+  .moment-video.stretch, .moment-image.stretch { object-fit: fill; }
+
+  .m-label {
+    position: relative; z-index: 3; text-align: center;
+    font-family: "Bricolage Grotesque", "Segoe UI", sans-serif;
+    font-weight: 800; letter-spacing: -.03em; line-height: .94;
+    color: #fff; text-shadow: 0 6px 34px rgba(0,0,0,.55);
+    font-size: clamp(42px, 11vmin, 180px);
+  }
+  .m-sub {
+    position: relative; z-index: 3; margin-top: .18em; text-align: center;
+    font-family: "Space Grotesk", "Segoe UI", sans-serif;
+    font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(255,255,255,.7); font-size: clamp(12px, 2.2vmin, 30px);
+  }
+  .m-stack { position: relative; z-index: 3; display: flex; flex-direction: column; align-items: center; }
+
+  .m-gift {
+    position: relative; z-index: 3; width: clamp(120px, 26vmin, 380px); height: clamp(120px, 26vmin, 380px);
+    display: grid; place-items: center; margin-bottom: .06em;
+    filter: drop-shadow(0 30px 80px rgba(0,0,0,.55));
+  }
+  .m-gift img { width: 100%; height: 100%; object-fit: contain; }
+  .m-gift svg { width: 72%; height: 72%; color: #fff; }
+
+  /* Gift burst */
+  .builtin-gift-burst { background: radial-gradient(circle at 50% 46%, rgba(245,158,11,.36), rgba(8,12,20,.78) 46%, rgba(8,12,20,.94) 100%); }
+  .builtin-gift-burst .ring {
+    position: absolute; width: 26vmin; height: 26vmin; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.5); box-shadow: 0 0 60px rgba(245,158,11,.8);
+    animation: burst 1.1s ease-out forwards;
+  }
+  .builtin-gift-burst .ring.r2 { animation-delay: .18s; }
+  .builtin-gift-burst .ring.r3 { animation-delay: .36s; }
+  @keyframes burst { from { transform: scale(.2); opacity: .9; } to { transform: scale(3.2); opacity: 0; } }
+  .builtin-gift-burst .spark {
+    position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #fde68a;
+    box-shadow: 0 0 16px #fbbf24; animation: spark 1.4s ease-out forwards;
+  }
+  @keyframes spark {
+    0% { transform: translate(0,0) scale(1); opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; }
+  }
+
+  /* Spotlight */
+  .builtin-spotlight { background: radial-gradient(ellipse at 50% 55%, rgba(8,12,20,.1) 0%, rgba(8,12,20,.72) 54%, rgba(8,12,20,.96) 100%); }
+  .builtin-spotlight .beam {
+    position: absolute; top: -30%; width: 24vmin; height: 160%;
+    background: linear-gradient(180deg, rgba(255,255,255,.35), rgba(255,255,255,0) 72%);
+    filter: blur(14px); transform-origin: top center; opacity: .55;
+  }
+  .builtin-spotlight .beam.left { left: 16%; transform: rotate(14deg); }
+  .builtin-spotlight .beam.right { right: 16%; transform: rotate(-14deg); }
+  .builtin-spotlight .m-label { color: #fff; }
+
+  /* Confetti */
+  .builtin-confetti { background: radial-gradient(circle at 50% 42%, rgba(94,234,212,.24), rgba(8,12,20,.82) 50%, rgba(8,12,20,.95)); }
+  .builtin-confetti .confetti {
+    position: absolute; top: -8%; width: 10px; height: 18px; border-radius: 2px;
+    animation: fall linear forwards;
+  }
+  @keyframes fall {
+    0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(115vh) rotate(720deg); opacity: .9; }
+  }
+
+  /* Like wave */
+  .builtin-like-wave { background: radial-gradient(circle at 50% 55%, rgba(251,113,133,.28), rgba(8,12,20,.82) 48%, rgba(8,12,20,.95)); }
+  .builtin-like-wave .heart {
+    position: absolute; bottom: -8%; font-size: 3.4vmin; color: #fb7185;
+    animation: rise linear forwards; opacity: 0;
+  }
+  @keyframes rise {
+    0% { transform: translateY(0) scale(.6); opacity: 0; }
+    15% { opacity: .9; }
+    100% { transform: translateY(-112vh) scale(1.15); opacity: 0; }
+  }
+
+  /* Wipe */
+  .builtin-wipe { background: #0b1220; }
+  .builtin-wipe .panel {
+    position: absolute; top: 0; bottom: 0; width: 34%;
+    background: linear-gradient(180deg, #f59e0b, #f97316);
+    animation: wipe 1.1s cubic-bezier(.2,.8,.2,1) forwards;
+  }
+  .builtin-wipe .panel.p2 { background: linear-gradient(180deg, #22d3ee, #0ea5e9); animation-delay: .08s; }
+  .builtin-wipe .panel.p3 { background: linear-gradient(180deg, #a78bfa, #6366f1); animation-delay: .16s; }
+  @keyframes wipe {
+    0% { transform: translateX(-120%); }
+    45% { transform: translateX(0); }
+    100% { transform: translateX(120%); }
+  }
+  .builtin-wipe .m-stack { animation: wipeText 1.1s ease forwards; }
+  @keyframes wipeText {
+    0%, 25% { opacity: 0; transform: scale(.92); }
+    45%, 80% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.04); }
+  }
+</style>
+</head>
+<body>
+<div id="stage"><div class="moment-layer" id="layer"><div class="moment-content" id="content"></div></div></div>
+<script>
+(() => {
+  "use strict";
+  const params = new URLSearchParams(location.search);
+  const layer = document.getElementById("layer");
+  const content = document.getElementById("content");
+  const preview = params.get("preview") === "1";
+  const muted = preview || params.get("muted") === "1";
+  let active = null;
+  let activeTimer = null;
+  let queue = [];
+  let socket = null;
+  let retryTimer = null;
+  const videoCache = new Map();
+
+  const GIFT_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>';
+
+  function stopActive() {
+    clearTimeout(activeTimer);
+    activeTimer = null;
+    active = null;
+    content.querySelectorAll("video").forEach(video => {
+      try {
+        video.pause();
+        video.currentTime = 0;
+      } catch (error) {
+        // The element may already be detached.
+      }
+    });
+    layer.classList.remove("active", "out");
+    content.replaceChildren();
+  }
+
+  function finish() {
+    if (!active) return;
+    layer.classList.add("out");
+    activeTimer = setTimeout(() => {
+      stopActive();
+      pump();
+    }, 260);
+  }
+
+  function span(className, style, parent) {
+    const node = document.createElement("span");
+    node.className = className;
+    if (style) node.setAttribute("style", style);
+    parent.appendChild(node);
+    return node;
+  }
+
+  function fillLabel(moment, stack) {
+    const label = document.createElement("div");
+    label.className = "m-label";
+    label.textContent = (moment.context && moment.context.label) || moment.packName || "Hype";
+    const sub = document.createElement("div");
+    sub.className = "m-sub";
+    sub.textContent = (moment.context && moment.context.user) || (moment.context && moment.context.giftName) || "";
+    stack.append(label, sub);
+    return stack;
+  }
+
+  function buildLabel(moment, parent) {
+    const stack = document.createElement("div");
+    stack.className = "m-stack";
+    fillLabel(moment, stack);
+    parent.appendChild(stack);
+    return stack;
+  }
+
+  function playBuiltin(moment) {
+    const id = moment.builtin || "gift-burst";
+    content.className = "moment-content builtin-" + id.replace(/[^a-z0-9-]/g, "");
+    const context = moment.context || {};
+    if (id === "gift-burst") {
+      for (let index = 0; index < 3; index++) span("ring r" + (index + 1), "", content);
+      for (let index = 0; index < 18; index++) {
+        const angle = (Math.PI * 2 * index) / 18;
+        const distance = 18 + Math.random() * 16;
+        const dx = Math.cos(angle) * distance + "vmin";
+        const dy = Math.sin(angle) * distance + "vmin";
+        span("spark", "--dx:" + dx + ";--dy:" + dy + ";animation-delay:" + (Math.random() * 0.25) + "s", content);
+      }
+      const gift = document.createElement("div");
+      gift.className = "m-gift";
+      if (context.giftImage) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.referrerPolicy = "no-referrer";
+        image.addEventListener("error", () => {
+          image.remove();
+          gift.innerHTML = GIFT_SVG;
+        }, { once: true });
+        image.src = context.giftImage;
+        gift.appendChild(image);
+      } else {
+        gift.innerHTML = GIFT_SVG;
+      }
+      const stack = document.createElement("div");
+      stack.className = "m-stack";
+      stack.appendChild(gift);
+      fillLabel(moment, stack);
+      content.appendChild(stack);
+    } else if (id === "spotlight") {
+      span("beam left", "", content);
+      span("beam right", "", content);
+    } else if (id === "confetti") {
+      const colors = ["#5eead4", "#fbbf24", "#fb7185", "#a78bfa", "#38bdf8", "#f97316"];
+      for (let index = 0; index < 52; index++) {
+        const color = colors[index % colors.length];
+        span("confetti", "left:" + (Math.random() * 100) + "%;background:" + color + ";animation-duration:" + (1.6 + Math.random() * 1.8) + "s;animation-delay:" + (Math.random() * 0.7) + "s", content);
+      }
+    } else if (id === "like-wave") {
+      for (let index = 0; index < 26; index++) {
+        const heart = span("heart", "left:" + (Math.random() * 100) + "%;animation-duration:" + (1.4 + Math.random() * 1.8) + "s;animation-delay:" + (Math.random() * 1.1) + "s", content);
+        heart.textContent = "♥";
+      }
+    } else if (id === "wipe") {
+      span("panel p1", "", content);
+      span("panel p2", "", content);
+      span("panel p3", "", content);
+    }
+    if (id !== "gift-burst") buildLabel(moment, content);
+    activeTimer = setTimeout(finish, Math.min(Number(moment.maxSeconds) || 4, 8) * 1000);
+  }
+
+  function getVideo(url) {
+    if (videoCache.has(url)) return videoCache.get(url);
+    const video = document.createElement("video");
+    video.src = url;
+    video.preload = "auto";
+    video.playsInline = true;
+    video.className = "moment-video";
+    videoCache.set(url, video);
+    if (videoCache.size > 4) {
+      for (const [key, value] of videoCache) {
+        if (key !== url && !content.contains(value)) {
+          videoCache.delete(key);
+          break;
+        }
+      }
+    }
+    return video;
+  }
+
+  function preload(moment) {
+    if (moment.kind === "file" && moment.url) getVideo(moment.url);
+  }
+
+  function playFile(moment) {
+    const url = moment.url;
+    if (!url) {
+      finish();
+      return;
+    }
+    const video = getVideo(url);
+    video.className = "moment-video " + (moment.fit === "contain" || moment.fit === "stretch" ? moment.fit : "cover");
+    video.muted = muted;
+    video.volume = Math.max(0, Math.min(1, Number(moment.volume ?? 80) / 100));
+    video.currentTime = 0;
+    content.className = "moment-content";
+    content.replaceChildren(video);
+    video.onended = finish;
+    video.onerror = finish;
+    const max = Math.min(Number(moment.maxSeconds) || 8, 15);
+    activeTimer = setTimeout(finish, max * 1000 + 200);
+    const started = video.play();
+    if (started && typeof started.catch === "function") {
+      started.catch(() => {
+        // OBS allows autoplay. If a browser blocks it, keep the visual moving.
+        video.muted = true;
+        video.play().catch(() => {});
+      });
+    }
+  }
+
+  function playImage(moment) {
+    const image = document.createElement("img");
+    image.className = "moment-image " + (moment.fit === "contain" ? "contain" : "cover");
+    image.alt = "";
+    image.referrerPolicy = "no-referrer";
+    image.src = moment.url;
+    content.className = "moment-content";
+    content.replaceChildren(image);
+    activeTimer = setTimeout(finish, Math.min(Number(moment.maxSeconds) || 4, 15) * 1000);
+  }
+
+  function play(moment) {
+    stopActive();
+    active = moment;
+    layer.classList.add("active");
+    layer.classList.remove("out");
+    if (moment.kind === "file") {
+      if (/\.(png|webp|gif)(\?|$)/i.test(moment.url || "")) playImage(moment);
+      else playFile(moment);
+    } else {
+      playBuiltin(moment);
+    }
+    const max = Math.min(Number(moment.maxSeconds) || 8, 15) * 1000;
+    if (activeTimer) {
+      clearTimeout(activeTimer);
+      activeTimer = setTimeout(finish, max + 300);
+    }
+  }
+
+  function pump() {
+    if (active || !queue.length) return;
+    play(queue.shift());
+  }
+
+  function enqueue(moment) {
+    if (!moment) return;
+    preload(moment);
+    if (moment.queue === "skip" && (active || queue.length)) return;
+    if (moment.queue === "interrupt") {
+      stopActive();
+      queue = [];
+      play(moment);
+      return;
+    }
+    if (queue.length >= 2) return;
+    queue.push(moment);
+    pump();
+  }
+
+  function handle(message) {
+    if (!message || !message.type) return;
+    if (message.type === "moment") {
+      enqueue(message.moment);
+    } else if (message.type === "moment-state") {
+      if (!message.enabled) {
+        queue = [];
+        stopActive();
+      }
+    }
+  }
+
+  function connect() {
+    if (preview) return;
+    clearTimeout(retryTimer);
+    const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    try {
+      socket = new WebSocket(protocol + "//" + location.host + "/ws");
+    } catch (error) {
+      retryTimer = setTimeout(connect, 3000);
+      return;
+    }
+    socket.addEventListener("open", () => {
+      try { socket.send(JSON.stringify({ type: "client", role: "moments" })); } catch (error) {}
+    });
+    socket.addEventListener("message", event => {
+      let message = null;
+      try { message = JSON.parse(event.data); } catch (error) { return; }
+      handle(message);
+    });
+    socket.addEventListener("close", () => {
+      retryTimer = setTimeout(connect, 3000);
+    });
+    socket.addEventListener("error", () => {
+      try { socket.close(); } catch (error) {}
+    });
+  }
+
+  if (preview) {
+    const moment = {
+      id: "preview",
+      kind: params.get("file") || params.get("url") ? "file" : "builtin",
+      builtin: params.get("builtin") || "gift-burst",
+      url: params.get("url") || "",
+      fit: params.get("fit") || "cover",
+      volume: 0,
+      maxSeconds: 6,
+      queue: "interrupt",
+      context: {
+        label: params.get("label") || "Rose x50",
+        user: params.get("user") || "Kofi",
+        giftName: params.get("gift") || "Rose",
+        giftImage: params.get("giftImage") || ""
+      }
+    };
+    setTimeout(() => play(moment), 120);
+  } else {
+    connect();
+  }
+})();
+</script>
+</body>
+</html>

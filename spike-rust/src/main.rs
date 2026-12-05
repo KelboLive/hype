@@ -28,6 +28,8 @@ async fn main() -> anyhow::Result<()> {
         history_path,
         rules_path: manifest.join("rules.json"),
         flows_path: manifest.join("flows.json"),
+        moments_path: manifest.join("moments.json"),
+        moments_dir: manifest.join("moments"),
         layout_path: manifest.join("layout.json"),
         sounds_dir: manifest.join("sounds"),
         audio_path: manifest.join("audio.json"),
