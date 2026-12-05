@@ -20,6 +20,7 @@
     <symbol id="i-activity" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></g></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
@@ -43,6 +44,7 @@
     <div class="brand"><img class="brand-mark" src="brand/hype.svg" alt=""><span class="brand-name">Hype</span></div>
     <nav class="nav">
       <button class="nav-item active" data-screen="home"><svg class="icon"><use href="#i-home"/></svg><span>Home</span></button>
+      <button class="nav-item" data-screen="features"><svg class="icon"><use href="#i-sliders"/></svg><span>Features</span></button>
       <button class="nav-item" data-screen="events"><svg class="icon"><use href="#i-activity"/></svg><span>Events</span></button>
       <button class="nav-item" data-screen="alerts"><svg class="icon"><use href="#i-bell"/></svg><span>Alerts</span></button>
       <button class="nav-item" data-screen="overlays"><svg class="icon"><use href="#i-layout"/></svg><span>Overlays</span></button>
@@ -754,7 +756,7 @@
       <h1>Viewers</h1>
       <p class="lead">Reward regular viewers with points, levels and a greeting when they come back.</p>
 
-      <div class="card welcome-card" id="welcome-card">
+      <div class="card welcome-card" id="welcome-card" data-feature="welcomes">
         <div class="card-head">
           <div>
             <div class="eyebrow">Welcomes</div>
@@ -924,7 +926,7 @@
         </div>
       </div>
 
-      <div class="grid-2" style="margin-bottom:20px">
+      <div class="grid-2" style="margin-bottom:20px" data-feature="points">
         <div class="card">
           <h2>How points are earned</h2>
           <table class="table">
@@ -949,7 +951,7 @@
         </div>
       </div>
 
-      <div class="split" style="grid-template-columns:380px minmax(0,1fr)">
+      <div class="split" style="grid-template-columns:380px minmax(0,1fr)" data-feature="points">
         <div class="card" style="padding:10px">
           <input class="input" placeholder="Search viewers" style="margin:6px 6px 8px;width:calc(100% - 12px)">
           <div class="list-item selected">
@@ -1112,7 +1114,7 @@
           <div class="row"><button class="btn" id="goxlr-detect">Refresh devices</button><button class="btn btn-primary" id="goxlr-tts-test">Test TTS</button></div>
         </div>
 
-        <div class="card int">
+        <div class="card int" id="local-voices-card">
           <div class="card-head"><div class="int-title"><span class="int-icon feed">VO</span><h2>Local voices</h2></div><span class="pill off" id="local-voices-status">Checking…</span></div>
           <p class="muted">Download offline neural voices once, then use them in TTS rules and route them to any GoXLR fader.</p>
           <div class="voice-pack-list" id="voice-pack-list"></div>
@@ -1141,6 +1143,19 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- FEATURES -->
+    <section class="screen" id="screen-features">
+      <div class="page-head">
+        <div>
+          <h1>Features</h1>
+          <p class="lead" style="margin:0">Turn off anything you don't use. Disabled features stop running and are removed from the rule editor.</p>
+        </div>
+        <span class="pill" id="features-summary">All features on</span>
+      </div>
+      <div class="feature-grid" id="feature-grid"></div>
+      <p class="item-sub" style="margin:14px 0 0">Changes save automatically and apply to the engine immediately.</p>
     </section>
 
     <!-- SETTINGS -->

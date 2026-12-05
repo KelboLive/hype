@@ -6,7 +6,8 @@ use std::{
 
 const RUNTIME_URL: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.5/sherpa-onnx-v1.13.5-win-x64-shared-MT-Release.tar.bz2";
 const MODEL_URL: &str =
-    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2";
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2";
+const MODEL_MARKER: &str = ".hype-kokoro-v1_0";
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,37 +33,37 @@ struct VoiceDef {
 
 const VOICES: &[VoiceDef] = &[
     VoiceDef {
-        id: "af",
+        id: "af_heart",
         name: "Heart",
-        sid: 0,
+        sid: 3,
         language: "English (US)",
         gender: "Female",
     },
     VoiceDef {
         id: "af_bella",
         name: "Bella",
-        sid: 1,
+        sid: 2,
         language: "English (US)",
         gender: "Female",
     },
     VoiceDef {
         id: "am_michael",
         name: "Michael",
-        sid: 6,
+        sid: 16,
         language: "English (US)",
         gender: "Male",
     },
     VoiceDef {
         id: "bf_emma",
         name: "Emma",
-        sid: 7,
+        sid: 21,
         language: "English (UK)",
         gender: "Female",
     },
     VoiceDef {
         id: "bm_george",
         name: "George",
-        sid: 9,
+        sid: 26,
         language: "English (UK)",
         gender: "Male",
     },
@@ -87,6 +88,7 @@ pub fn catalog(kokoro_dir: &Path) -> Vec<VoiceInfo> {
 }
 
 fn find(id: &str) -> Option<&'static VoiceDef> {
+    let id = if id == "af" { "af_heart" } else { id };
     VOICES.iter().find(|voice| voice.id == id)
 }
 
@@ -101,7 +103,9 @@ pub fn ready(kokoro_dir: &Path) -> bool {
         && model.join("model.onnx").exists()
         && model.join("voices.bin").exists()
         && model.join("tokens.txt").exists()
+        && model.join("lexicon-us-en.txt").exists()
         && model.join("espeak-ng-data").is_dir()
+        && model.join(MODEL_MARKER).exists()
 }
 
 pub fn install(kokoro_dir: &Path) -> Result<(), String> {
@@ -130,7 +134,7 @@ pub fn install(kokoro_dir: &Path) -> Result<(), String> {
         let _ = std::fs::remove_dir_all(&temp);
     }
 
-    if !model.join("model.onnx").exists() {
+    if !model.join("model.onnx").exists() || !model.join(MODEL_MARKER).exists() {
         let archive = kokoro_dir.join("kokoro-model.tar.bz2");
         download(MODEL_URL, &archive)?;
         let temp = kokoro_dir.join("model-extract");
@@ -144,6 +148,7 @@ pub fn install(kokoro_dir: &Path) -> Result<(), String> {
             let _ = std::fs::remove_dir_all(&model);
         }
         move_dir(&source, &model)?;
+        let _ = std::fs::write(model.join(MODEL_MARKER), "kokoro-multi-lang-v1_0");
         let _ = std::fs::remove_dir_all(&temp);
     }
 
@@ -190,6 +195,11 @@ pub fn synthesize(
             format!(
                 "--kokoro-data-dir={}",
                 model.join("espeak-ng-data").display()
+            ),
+            format!(
+                "--kokoro-lexicon={},{}",
+                model.join("lexicon-us-en.txt").display(),
+                model.join("lexicon-zh.txt").display()
             ),
             format!("--sid={}", voice.sid),
             "--num-threads=2".into(),

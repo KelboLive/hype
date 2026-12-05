@@ -47,6 +47,57 @@ const CONSOLE_SNAPSHOT: usize = 300;
 const HISTORY_GRACE_MS: i64 = 3000;
 const HISTORY_LIMIT: usize = 20_000;
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeatureFlags {
+    #[serde(default = "default_true")]
+    pub alerts: bool,
+    #[serde(default = "default_true")]
+    pub sounds: bool,
+    #[serde(default = "default_true")]
+    pub tts: bool,
+    #[serde(default = "default_true")]
+    pub local_voices: bool,
+    #[serde(default = "default_true")]
+    pub welcomes: bool,
+    #[serde(default = "default_true")]
+    pub gift_jar: bool,
+    #[serde(default = "default_true")]
+    pub like_counter: bool,
+    #[serde(default = "default_true")]
+    pub webcam_borders: bool,
+    #[serde(default = "default_true")]
+    pub points: bool,
+    #[serde(default = "default_true")]
+    pub event_replay: bool,
+}
+
+impl Default for FeatureFlags {
+    fn default() -> Self {
+        Self {
+            alerts: true,
+            sounds: true,
+            tts: true,
+            local_voices: true,
+            welcomes: true,
+            gift_jar: true,
+            like_counter: true,
+            webcam_borders: true,
+            points: true,
+            event_replay: true,
+        }
+    }
+}
+
+fn feature_allows(features: &FeatureFlags, kind: &str) -> bool {
+    match kind {
+        "alert" => features.alerts,
+        "sound" => features.sounds,
+        "tts" => features.tts,
+        _ => true,
+    }
+}
+
 pub struct Config {
     pub username: String,
     pub ui_root: PathBuf,
@@ -58,6 +109,7 @@ pub struct Config {
     pub voices_dir: PathBuf,
     pub piper_dir: PathBuf,
     pub kokoro_dir: PathBuf,
+    pub features_path: PathBuf,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -344,6 +396,8 @@ struct AppState {
     voices_dir: PathBuf,
     piper_dir: PathBuf,
     kokoro_dir: PathBuf,
+    features_path: PathBuf,
+    features: Mutex<FeatureFlags>,
     tts_lock: Mutex<()>,
     cooldowns: Mutex<HashMap<String, Instant>>,
     followers: Mutex<HashSet<String>>,
@@ -381,6 +435,10 @@ impl AppState {
             .ok()
             .and_then(|text| serde_json::from_str::<AudioSettings>(&text).ok())
             .unwrap_or_default();
+        let features = std::fs::read_to_string(&config.features_path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<FeatureFlags>(&text).ok())
+            .unwrap_or_default();
 
         Arc::new(Self {
             username: config.username.clone(),
@@ -397,6 +455,8 @@ impl AppState {
             voices_dir: config.voices_dir.clone(),
             piper_dir: config.piper_dir.clone(),
             kokoro_dir: config.kokoro_dir.clone(),
+            features_path: config.features_path.clone(),
+            features: Mutex::new(features),
             tts_lock: Mutex::new(()),
             cooldowns: Mutex::new(HashMap::new()),
             followers: Mutex::new(HashSet::new()),
@@ -559,6 +619,16 @@ impl AppState {
         let text = serde_json::to_string_pretty(&settings)?;
         std::fs::write(&self.audio_path, text)?;
         *self.audio.lock().unwrap() = settings;
+        Ok(())
+    }
+
+    fn replace_features(&self, flags: FeatureFlags) -> std::io::Result<()> {
+        if let Some(parent) = self.features_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let text = serde_json::to_string_pretty(&flags)?;
+        std::fs::write(&self.features_path, text)?;
+        *self.features.lock().unwrap() = flags;
         Ok(())
     }
 
@@ -818,10 +888,11 @@ impl AppState {
     }
 
     fn fire_rule(self: &Arc<Self>, rule: &Rule, event: &Value) {
+        let features = self.features.lock().unwrap().clone();
         let actions: Vec<Value> = rule
             .actions
             .iter()
-            .filter(|action| action.enabled)
+            .filter(|action| action.enabled && feature_allows(&features, &action.kind))
             .map(|action| json!({ "type": action.kind, "config": action.config }))
             .collect();
         if actions.is_empty() {
@@ -842,12 +913,14 @@ impl AppState {
             }
         }));
 
-        for action in rule
-            .actions
-            .iter()
-            .filter(|action| action.enabled && action.kind == "tts")
-        {
-            self.spawn_tts(action.config.clone(), event.clone());
+        if features.tts {
+            for action in rule
+                .actions
+                .iter()
+                .filter(|action| action.enabled && action.kind == "tts")
+            {
+                self.spawn_tts(action.config.clone(), event.clone());
+            }
         }
     }
 
@@ -926,27 +999,33 @@ impl AppState {
         rate: i32,
         path: &Path,
     ) -> Result<(), String> {
-        if let Some(id) = voice.trim().strip_prefix("piper:") {
-            let requested = format!("piper:{id}");
-            match piper::synthesize(
-                text,
-                &requested,
-                rate,
-                &self.piper_dir,
-                &self.voices_dir,
-                path,
-            ) {
-                Ok(()) => return Ok(()),
-                Err(error) => {
-                    eprintln!("[tts] {error}; falling back to Windows voices");
+        let features = self.features.lock().unwrap().clone();
+        if !features.tts {
+            return Err("Text to speech is disabled in Features".into());
+        }
+        if features.local_voices {
+            if let Some(id) = voice.trim().strip_prefix("piper:") {
+                let requested = format!("piper:{id}");
+                match piper::synthesize(
+                    text,
+                    &requested,
+                    rate,
+                    &self.piper_dir,
+                    &self.voices_dir,
+                    path,
+                ) {
+                    Ok(()) => return Ok(()),
+                    Err(error) => {
+                        eprintln!("[tts] {error}; falling back to Windows voices");
+                    }
                 }
             }
-        }
-        if let Some(id) = voice.trim().strip_prefix("kokoro:") {
-            match kokoro::synthesize(text, id, rate, &self.kokoro_dir, path) {
-                Ok(()) => return Ok(()),
-                Err(error) => {
-                    eprintln!("[tts] {error}; falling back to Windows voices");
+            if let Some(id) = voice.trim().strip_prefix("kokoro:") {
+                match kokoro::synthesize(text, id, rate, &self.kokoro_dir, path) {
+                    Ok(()) => return Ok(()),
+                    Err(error) => {
+                        eprintln!("[tts] {error}; falling back to Windows voices");
+                    }
                 }
             }
         }
@@ -1977,6 +2056,25 @@ async fn api_voices_remove(
     }
 }
 
+async fn api_features(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let features = state.features.lock().unwrap().clone();
+    Json(json!({ "ok": true, "features": features }))
+}
+
+async fn api_features_put(
+    State(state): State<Arc<AppState>>,
+    Json(flags): Json<FeatureFlags>,
+) -> Response {
+    match state.replace_features(flags.clone()) {
+        Ok(()) => Json(json!({ "ok": true, "features": flags })).into_response(),
+        Err(error) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": error.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
 async fn api_audio(State(state): State<Arc<AppState>>) -> Response {
     let settings = state.audio.lock().unwrap().clone();
     let devices = tokio::task::spawn_blocking(audio::output_devices)
@@ -2020,6 +2118,13 @@ async fn api_tts_test(
     State(state): State<Arc<AppState>>,
     Json(body): Json<Value>,
 ) -> Response {
+    if !state.features.lock().unwrap().tts {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({ "ok": false, "error": "Text to speech is disabled in Features" })),
+        )
+            .into_response();
+    }
     let settings = state.audio.lock().unwrap().clone();
     let text = body
         .get("text")
@@ -2341,6 +2446,7 @@ pub async fn run(config: Config, listener: std::net::TcpListener) -> anyhow::Res
         .route("/api/sounds/{id}", delete(api_sounds_delete))
         .route("/media/sounds/{file}", get(api_sound_file))
         .route("/api/audio", get(api_audio).put(api_audio_put))
+        .route("/api/features", get(api_features).put(api_features_put))
         .route("/api/tts/test", post(api_tts_test))
         .route("/api/voices", get(api_voices))
         .route("/api/voices/install", post(api_voices_install))

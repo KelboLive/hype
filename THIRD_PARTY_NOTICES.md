@@ -45,9 +45,9 @@ model has its own upstream model card and licence; see
 
 The optional Kokoro HQ pack uses **Kokoro-82M**, Apache-2.0
 (`https://huggingface.co/hexgrad/Kokoro-82M`), through the **sherpa-onnx**
-runtime, Apache-2.0 (`https://github.com/k2-fsa/sherpa-onnx`). The model package
-and runtime are downloaded into app data on demand; no Kokoro model is bundled
-with the installer.
+runtime, Apache-2.0 (`https://github.com/k2-fsa/sherpa-onnx`). The Kokoro 1.0
+English/Chinese model package and runtime are downloaded into app data on
+demand; no Kokoro model is bundled with the installer.
 
 ## Gift art and catalog
 

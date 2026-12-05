@@ -19,6 +19,28 @@ function showScreen(id, updateHash = true) {
   setTimeout(syncConsoleSubscription, 0);
 }
 
+const FEATURE_DEFS = [
+  { id: "alerts", name: "Alerts & rules", desc: "Rule-driven popups and the Show alert action.", icon: "#i-bell", group: "Core" },
+  { id: "sounds", name: "Sound effects", desc: "Sound library and Play sound actions.", icon: "#i-volume", group: "Core" },
+  { id: "tts", name: "Text to speech", desc: "Engine TTS, voices, per-action output and GoXLR routing.", icon: "#i-mic", group: "Core" },
+  { id: "localVoices", name: "Local voices", desc: "Download and use Piper or Kokoro voice packs.", icon: "#i-zap", group: "Core" },
+  { id: "welcomes", name: "Welcomes", desc: "Greet new, returning and following viewers.", icon: "#i-users", group: "Viewers" },
+  { id: "points", name: "Points & levels", desc: "Viewer points, levels and leaderboards.", icon: "#i-chart", group: "Viewers" },
+  { id: "giftJar", name: "Gift jar", desc: "Gift jar overlay and preview.", icon: "#i-gift", group: "Overlays" },
+  { id: "likeCounter", name: "Like counter", desc: "Like counter overlay and preview.", icon: "#i-heart", group: "Overlays" },
+  { id: "webcamBorders", name: "Webcam borders", desc: "Webcam border overlays.", icon: "#i-eye", group: "Overlays" },
+  { id: "eventReplay", name: "Event replay", desc: "Replay the last minute from the Events console.", icon: "#i-activity", group: "Events" }
+];
+let featureFlags = {};
+FEATURE_DEFS.forEach(def => { featureFlags[def.id] = true; });
+
+function actionFeatureEnabled(type) {
+  if (type === "alert") return featureFlags.alerts !== false;
+  if (type === "sound") return featureFlags.sounds !== false;
+  if (type === "tts") return featureFlags.tts !== false;
+  return true;
+}
+
 navItems.forEach(item =>
   item.addEventListener("click", event => {
     event.preventDefault();
@@ -26,6 +48,143 @@ navItems.forEach(item =>
   })
 );
 window.addEventListener("hashchange", () => showScreen(location.hash.slice(1), false));
+
+// ---------- Feature switches ----------
+function featureEnabled(id) {
+  return featureFlags[id] !== false;
+}
+
+function renderFeatureCards() {
+  const grid = document.getElementById("feature-grid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  const groups = [...new Set(FEATURE_DEFS.map(def => def.group))];
+  groups.forEach(group => {
+    const heading = document.createElement("div");
+    heading.className = "feature-group";
+    heading.style.gridColumn = "1 / -1";
+    heading.innerHTML = '<span class="eyebrow"></span>';
+    heading.querySelector(".eyebrow").textContent = group;
+    grid.appendChild(heading);
+
+    FEATURE_DEFS.filter(def => def.group === group).forEach(def => {
+      const card = document.createElement("div");
+      card.className = "feature-card" + (featureEnabled(def.id) ? "" : " is-off");
+      card.dataset.featureCard = def.id;
+
+      const icon = document.createElement("span");
+      icon.className = "feature-ico";
+      icon.innerHTML = '<svg class="icon"><use href="' + def.icon + '"/></svg>';
+
+      const copy = document.createElement("div");
+      copy.className = "feature-copy";
+      const name = document.createElement("b");
+      name.textContent = def.name;
+      const desc = document.createElement("small");
+      desc.textContent = def.desc;
+      const state = document.createElement("span");
+      state.className = "feature-state";
+      state.textContent = featureEnabled(def.id) ? "On" : "Off";
+      copy.append(name, desc, state);
+
+      const toggle = document.createElement("label");
+      toggle.className = "toggle";
+      toggle.title = (featureEnabled(def.id) ? "Turn off " : "Turn on ") + def.name;
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.checked = featureEnabled(def.id);
+      input.setAttribute("aria-label", def.name);
+      input.addEventListener("change", () => setFeature(def.id, input.checked));
+      const track = document.createElement("i");
+      toggle.append(input, track);
+
+      card.append(icon, copy, toggle);
+      grid.appendChild(card);
+    });
+  });
+}
+
+function applyFeatureFlags() {
+  document.querySelectorAll("[data-feature]").forEach(element => {
+    element.hidden = !featureEnabled(element.dataset.feature);
+  });
+
+  const ttsCard = document.getElementById("goxlr-status")?.closest(".card");
+  if (ttsCard) ttsCard.classList.toggle("feature-off-card", !featureEnabled("tts"));
+  const localCard = document.getElementById("local-voices-card");
+  if (localCard) localCard.classList.toggle("feature-off-card", !featureEnabled("tts") || !featureEnabled("localVoices"));
+
+  ["goxlr-tts", "goxlr-voice", "goxlr-tts-test"].forEach(id => {
+    const element = document.getElementById(id);
+    if (element) element.disabled = !featureEnabled("tts");
+  });
+
+  const replay = document.getElementById("events-replay");
+  if (replay) replay.disabled = !featureEnabled("eventReplay");
+
+  if (typeof buildActionMenu === "function") buildActionMenu();
+  document.querySelectorAll("#action-list .action-card").forEach(card => {
+    const off = !actionFeatureEnabled(card.dataset.action);
+    card.classList.toggle("feature-off", off);
+    const toggle = card.querySelector(".action-enabled");
+    if (toggle) toggle.disabled = off;
+  });
+
+  if (typeof syncAudioSelects === "function" && audioDevices.length) syncAudioSelects();
+  if (typeof applyAudioSettings === "function") applyAudioSettings();
+  if (typeof fillAlertVoice === "function") fillAlertVoice();
+
+  const summary = document.getElementById("features-summary");
+  if (summary) {
+    const off = FEATURE_DEFS.filter(def => !featureEnabled(def.id)).length;
+    summary.textContent = off ? off + " off" : "All features on";
+    summary.classList.toggle("off", off > 0);
+  }
+}
+
+async function saveFeatures() {
+  try { localStorage.setItem("hype-features-v1", JSON.stringify(featureFlags)); } catch (error) { /* ignore */ }
+  try {
+    const response = await fetch("/api/features", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(featureFlags)
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+  } catch (error) {
+    toast("Saved locally; the engine is offline");
+  }
+}
+
+function setFeature(id, enabled) {
+  featureFlags[id] = enabled;
+  renderFeatureCards();
+  applyFeatureFlags();
+  saveFeatures();
+}
+
+async function loadFeatures() {
+  try {
+    const response = await fetch("/api/features", { cache: "no-store" });
+    if (response.ok) {
+      const data = await response.json();
+      if (data && data.features) {
+        FEATURE_DEFS.forEach(def => {
+          featureFlags[def.id] = data.features[def.id] !== false;
+        });
+      }
+    } else {
+      throw new Error("HTTP " + response.status);
+    }
+  } catch (error) {
+    try {
+      const saved = JSON.parse(localStorage.getItem("hype-features-v1") || "null");
+      if (saved) FEATURE_DEFS.forEach(def => { featureFlags[def.id] = saved[def.id] !== false; });
+    } catch (storageError) { /* ignore */ }
+  }
+  renderFeatureCards();
+  applyFeatureFlags();
+}
 
 // ---------- Theme ----------
 const themeToggle = document.getElementById("theme-toggle");
@@ -1456,7 +1615,8 @@ function renumberActions() {
   }
 
   actionEmpty.hidden = cards.length > 0;
-  actionAdd.disabled = cards.length >= Object.keys(ACTION_META).length;
+  const allowedActions = Object.keys(ACTION_META).filter(type => actionFeatureEnabled(type));
+  actionAdd.disabled = cards.length >= allowedActions.length;
 }
 
 function buildActionMenu() {
@@ -1464,7 +1624,7 @@ function buildActionMenu() {
   actionMenu.innerHTML = "";
 
   Object.entries(ACTION_META).forEach(([type, meta]) => {
-    if (inList.has(type)) return;
+    if (inList.has(type) || !actionFeatureEnabled(type)) return;
     const button = document.createElement("button");
     button.type = "button";
     button.innerHTML = '<span class="action-icon"><svg class="icon icon-sm"><use href="' + meta.icon + '"/></svg></span><span><span class="am-name">' + meta.name + '</span><span class="am-desc">' + meta.desc + '</span></span>';
@@ -1566,6 +1726,7 @@ if (alertVoice) {
 renumberActions();
 buildActionMenu();
 initRules();
+loadFeatures();
 
 // ---------- Overlay editor ----------
 const canvas = document.getElementById("canvas");
@@ -2218,7 +2379,8 @@ if (alertVoicePlay) {
       .replace(/\{gift\}/g, "Rose")
       .replace(/\{count\}/g, "1")
       .replace(/\{comment\}/g, "this is a test");
-    await testEngineTts(text, fader, name);
+    const label = select.options[select.selectedIndex]?.textContent || "Windows default";
+    await testEngineTts(text, fader, name, label);
   });
 }
 
@@ -2332,7 +2494,7 @@ function syncAudioSelects() {
   ]);
   fillDeviceSelect(goxlrVoice, [["Windows default", ""]], false);
   ttsVoices.forEach(name => goxlrVoice.appendChild(option(name, name)));
-  localVoices.filter(voice => voice.installed && voice.engine !== "sapi").forEach(voice => {
+  localVoices.filter(voice => voice.installed && voice.engine !== "sapi" && featureEnabled("localVoices")).forEach(voice => {
     const label = voice.engine === "piper" ? "Piper — " + voice.name : "Kokoro — " + voice.name;
     goxlrVoice.appendChild(option(label, voice.id));
   });
@@ -2538,6 +2700,14 @@ async function installVoicePack(id) {
     renderLocalVoiceStatus();
     renderLocalVoiceList();
     await loadVoices(false);
+    const installed = localVoices.find(voice => voice.id === id && voice.installed);
+    if (installed && !audioSettings.ttsVoice) {
+      audioSettings.ttsVoice = id;
+      if (goxlrVoice) goxlrVoice.value = id;
+      await saveAudioSettings();
+      const label = (installed.engine === "piper" ? "Piper — " : "Kokoro — ") + installed.name;
+      toast("Set " + label + " as the default TTS voice");
+    }
   }
 }
 
@@ -2563,7 +2733,7 @@ async function removeVoicePack(id) {
   }
 }
 
-async function testEngineTts(text, fader, voice) {
+async function testEngineTts(text, fader, voice, label) {
   try {
     const response = await fetch("/api/tts/test", {
       method: "POST",
@@ -2574,7 +2744,8 @@ async function testEngineTts(text, fader, voice) {
     if (!response.ok || !data || !data.ok) {
       throw new Error((data && data.error) || "HTTP " + response.status);
     }
-    toast("TTS queued on " + (data.device === "default" ? "the default output" : data.device));
+    const device = data.device === "default" ? "the default output" : data.device;
+    toast("TTS queued on " + device + (label ? " with " + label : ""));
     return true;
   } catch (error) {
     toast("TTS failed: " + error.message);
@@ -2595,7 +2766,8 @@ document.getElementById("goxlr-tts-test").addEventListener("click", event => {
   event.preventDefault();
   const voice = goxlrVoice.value || "";
   const fader = goxlrTts.value || "same-as-alerts";
-  testEngineTts("Hype text to speech is online. This is the GoXLR routing test.", fader, voice);
+  const label = goxlrVoice.options[goxlrVoice.selectedIndex]?.textContent || "Windows default";
+  testEngineTts("Hype text to speech is online. This is the GoXLR routing test.", fader, voice, label);
 });
 
 [goxlrAlerts, goxlrTts, goxlrVoice].forEach(select => {
@@ -2638,6 +2810,7 @@ if (params.get("duck") === "1") {
 // ---------- Command palette ----------
 const COMMANDS = [
   { group: "Go to", label: "Home", hint: "Status and recent activity", icon: "i-home", run: () => showScreen("home") },
+  { group: "Go to", label: "Features", hint: "Turn features on or off", icon: "i-sliders", run: () => showScreen("features") },
   { group: "Go to", label: "Events", hint: "Live event console and replay", icon: "i-activity", run: () => showScreen("events") },
   { group: "Go to", label: "Alerts", hint: "Rules, media and sounds", icon: "i-bell", run: () => showScreen("alerts") },
   { group: "Go to", label: "Overlays", hint: "Widgets, layout and themes", icon: "i-layout", run: () => showScreen("overlays") },
@@ -2650,12 +2823,12 @@ const COMMANDS = [
   { group: "Actions", label: "Copy overlay link", hint: "Paste into OBS or your app", icon: "i-copy", run: () => copyText(document.getElementById("overlay-url").value).then(ok => toast(ok ? "Overlay link copied" : "Could not copy")) },
   { group: "Actions", label: "Test a gift alert", hint: "Send a rose to the overlay", icon: "i-gift", run: () => document.querySelector('[data-test="gift"]').click() },
   { group: "Actions", label: "Test a follow alert", hint: "Send a follow to the overlay", icon: "i-users", run: () => document.querySelector('[data-test="follow"]').click() },
-  { group: "Actions", label: "Replay last 60s", hint: "Re-run recent events for overlays", icon: "i-activity", run: () => { showScreen("events"); setTimeout(startReplay, 800); } },
+  { group: "Actions", label: "Replay last 60s", hint: "Re-run recent events for overlays", icon: "i-activity", feature: "eventReplay", run: () => { showScreen("events"); setTimeout(startReplay, 800); } },
   { group: "Open preview", label: "Live combined overlay", hint: "The browser source used in OBS", icon: "i-layout", run: () => window.open("overlay.html", "_blank") },
   { group: "Open preview", label: "All overlay widgets", hint: "Alerts, chat, goals and more", icon: "i-layout", run: () => window.open("overlay-gallery.html", "_blank") },
-  { group: "Open preview", label: "Gift jar", hint: "Physics jar with real gift art", icon: "i-gift", run: () => window.open("overlay-demo.html", "_blank") },
-  { group: "Open preview", label: "Like counter", hint: "Three styles and Auto", icon: "i-heart", run: () => window.open("like-counter.html", "_blank") },
-  { group: "Open preview", label: "Webcam borders", hint: "Animated seasonal frames", icon: "i-layout", run: () => window.open("webcam-borders.html", "_blank") },
+  { group: "Open preview", label: "Gift jar", hint: "Physics jar with real gift art", icon: "i-gift", feature: "giftJar", run: () => window.open("overlay-demo.html", "_blank") },
+  { group: "Open preview", label: "Like counter", hint: "Three styles and Auto", icon: "i-heart", feature: "likeCounter", run: () => window.open("like-counter.html", "_blank") },
+  { group: "Open preview", label: "Webcam borders", hint: "Animated seasonal frames", icon: "i-layout", feature: "webcamBorders", run: () => window.open("webcam-borders.html", "_blank") },
   { group: "Open preview", label: "More overlays", hint: "Song requests, wheel and more", icon: "i-chart", run: () => window.open("overlay-more.html", "_blank") }
 ];
 
@@ -2678,7 +2851,7 @@ function closePalette() {
 
 function renderPalette(query) {
   const q = query.trim().toLowerCase();
-  paletteResults = COMMANDS.filter(c => (c.label + " " + c.hint + " " + c.group).toLowerCase().includes(q));
+  paletteResults = COMMANDS.filter(c => (!c.feature || featureEnabled(c.feature)) && (c.label + " " + c.hint + " " + c.group).toLowerCase().includes(q));
   paletteIndex = 0;
   paletteList.innerHTML = "";
 
@@ -2921,7 +3094,7 @@ function fillAlertVoice() {
     });
     if (group.children.length) select.appendChild(group);
   }
-  const local = localVoices.filter(voice => voice.installed && voice.engine !== "sapi");
+  const local = localVoices.filter(voice => voice.installed && voice.engine !== "sapi" && featureEnabled("localVoices"));
   if (local.length) {
     const group = document.createElement("optgroup");
     group.label = "Local voices";
@@ -4298,6 +4471,10 @@ function stopReplay() {
 }
 
 function startReplay() {
+  if (!featureEnabled("eventReplay")) {
+    toast("Event replay is turned off in Features");
+    return;
+  }
   if (replayActive) return;
 
   const cutoff = Date.now() - 60000;

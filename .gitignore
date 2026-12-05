@@ -20,6 +20,8 @@ layout.json
 **/layout.json
 audio.json
 **/audio.json
+features.json
+**/features.json
 /spike-rust/sounds/
 /spike-rust/piper/
 /spike-rust/voices/

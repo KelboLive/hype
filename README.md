@@ -26,6 +26,7 @@ The installer is currently unsigned, so Windows SmartScreen may show a warning o
 - **Live gift art** — the overlay uses the gift image URL from the live event at runtime; no TikTok artwork is bundled or redistributed.
 - **Live overlays** — combined overlay plus per-widget browser sources for chat, gifts, goals, top gifter, top liker and viewer count. Viewer profile pictures are loaded from the live event payload, with an initial-based fallback.
 - **Engine-side text to speech** — Windows voices are synthesized in the Rust engine, not the overlay. Each TTS action can play on the default output, a specific Windows device, or a GoXLR fader. Downloadable Piper voices and the optional Kokoro HQ pack add offline neural voices; the physical GoXLR fader controls the level with the official GoXLR app.
+- **Feature switches** — a dedicated Features page turns off alerts, sounds, TTS, local voices, welcomes, points, overlay extras or event replay. Disabled features stop running and disappear from the rule editor.
 - **Overlay editor** — add, remove, move and scale widgets from any corner. The layout is shared with OBS live.
 - **Sounds** — bundled CC0 library plus uploads and sound packs saved to app data, so they survive restarts and updates.
 - **Event console** — filters, search, pause and replay the last 60 seconds for testing.
@@ -183,7 +184,7 @@ gh release create v0.1.13 `
   --title "Hype 0.1.13" --notes "What changed"
 
 .\publish-update.ps1 -Notes "What changed" `
-  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v0.1.13
+  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v0.1.14
 ```
 
 Commit `latest.json`. The app reads:
