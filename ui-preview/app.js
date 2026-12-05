@@ -195,11 +195,6 @@ let savedTheme = null;
 try { savedTheme = localStorage.getItem("preview-theme"); } catch (e) { /* storage can be blocked */ }
 const params = new URLSearchParams(location.search);
 applyTheme(params.get("theme") || savedTheme || "dark");
-const overlayUrl = location.origin + "/overlay.html";
-["overlay-url", "overlay-url-2", "overlay-url-obs"].forEach(id => {
-  const input = document.getElementById(id);
-  if (input) input.value = overlayUrl;
-});
 
 themeToggle.addEventListener("click", event => {
   event.preventDefault();
@@ -1797,7 +1792,7 @@ function widgetUrl(type) {
   const origin = location.protocol === "http:" || location.protocol === "https:"
     ? location.origin
     : "http://127.0.0.1:7788";
-  return `${origin}/widget.html?type=${encodeURIComponent(type)}&token=7f3a9c`;
+  return `${origin}/widget.html?type=${encodeURIComponent(type)}`;
 }
 
 function updateSettings() {
@@ -4031,8 +4026,8 @@ function syncOverlayUrls() {
   const origin = location.protocol === "http:" || location.protocol === "https:"
     ? location.origin
     : "http://127.0.0.1:7788";
-  const url = origin + "/overlay.html?token=7f3a9c";
-  ["overlay-url", "overlay-url-2"].forEach(id => {
+  const url = origin + "/overlay.html";
+  ["overlay-url", "overlay-url-2", "overlay-url-obs"].forEach(id => {
     const input = document.getElementById(id);
     if (input) input.value = url;
   });
