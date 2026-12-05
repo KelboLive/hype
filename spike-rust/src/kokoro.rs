@@ -121,12 +121,12 @@ pub fn install(kokoro_dir: &Path) -> Result<(), String> {
             let _ = std::fs::remove_dir_all(&temp);
         }
         extract_tar_bz2(&archive, &temp)?;
+        let _ = std::fs::remove_file(&archive);
         let source = first_directory(&temp)?;
         if runtime.exists() {
             let _ = std::fs::remove_dir_all(&runtime);
         }
-        copy_dir(&source, &runtime)?;
-        let _ = std::fs::remove_file(&archive);
+        move_dir(&source, &runtime)?;
         let _ = std::fs::remove_dir_all(&temp);
     }
 
@@ -138,12 +138,12 @@ pub fn install(kokoro_dir: &Path) -> Result<(), String> {
             let _ = std::fs::remove_dir_all(&temp);
         }
         extract_tar_bz2(&archive, &temp)?;
+        let _ = std::fs::remove_file(&archive);
         let source = first_directory(&temp)?;
         if model.exists() {
             let _ = std::fs::remove_dir_all(&model);
         }
-        copy_dir(&source, &model)?;
-        let _ = std::fs::remove_file(&archive);
+        move_dir(&source, &model)?;
         let _ = std::fs::remove_dir_all(&temp);
     }
 
@@ -296,4 +296,11 @@ fn copy_dir(source: &Path, destination: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn move_dir(source: &Path, destination: &Path) -> Result<(), String> {
+    if std::fs::rename(source, destination).is_ok() {
+        return Ok(());
+    }
+    copy_dir(source, destination)
 }

@@ -183,7 +183,7 @@ gh release create v0.1.9 `
   --title "Hype 0.1.9" --notes "What changed"
 
 .\publish-update.ps1 -Notes "What changed" `
-  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v0.1.12
+  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v0.1.13
 ```
 
 Commit `latest.json`. The app reads:
