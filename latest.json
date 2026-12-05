@@ -1,11 +1,11 @@
 {
-    "version":  "1.0.0",
-    "notes":  "Hype 1.0.0: the first shipping release with engine TTS, local voices, spoken welcomes and the cleaned-up V1 dashboard.",
-    "pub_date":  "2026-12-05T01:23:17Z",
+    "version":  "1.0.1",
+    "notes":  "Hype 1.0.1: clean overlay and widget links without the placeholder token.",
+    "pub_date":  "2026-12-05T01:26:31Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZU5YRDhBOVJTQmlBSWZnRmFYcTc2T1lzdm0rbitOTmE2cmVDWGlpSHZmYkZQeWNacUIrU1luQ2dpK1UrVUd3RHFGM2JpVi9WZEtydVJBeVRTcjFxa2dVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDMzNzc5CWZpbGU6SHlwZV8xLjAuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4wLjAKUW81eTVuVVpMQ2U0QUoya3dwVkZEaEhLWldiZVYxN014SGg2bFZmdDNTUm9GYnBad3pyenZVeWMvd2xZdDNjS2Z6Rnh1STFiSis1MVNOVjNISHVYQnc9PQo=",
-                                             "url":  "https://github.com/KelboLive/hype/releases/download/v1.0.0/Hype_1.0.0_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUNFZyt0OGRoNDFVSzF2NzYvZ2UzS1Vsd0dtWFhPd1Y1YWdJRXBKaVVmYThOV1JSTis4eDZYcTNiOU1RMWdJRHM3bllNc0RLcmc1ell1S1FWNDJDU2dNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDMzOTc4CWZpbGU6SHlwZV8xLjAuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4wLjEKS1FBdHpvQlVLV2VLMXFqb08rT0dkY2pid3BXM0lFZnB1VVhBd3BhVlF4QWx0VXRGKzJhaG52aThhbkhQWG9kRmRyTVZuNzVhU1RqYkpEK3FZVEN3QWc9PQo=",
+                                             "url":  "https://github.com/KelboLive/hype/releases/download/v1.0.1/Hype_1.0.1_x64-setup.exe"
                                          }
                   }
 }
