@@ -2095,8 +2095,7 @@ impl AppState {
         let value = {
             let mut rt = self.moment_runtime.lock().unwrap();
             if rt.likes_baseline <= 0 {
-                rt.likes_baseline = total;
-                return;
+                rt.likes_baseline = (total - 1).max(0);
             }
             rt.likes = (total - rt.likes_baseline).max(0);
             rt.likes
@@ -3748,9 +3747,21 @@ async fn api_moments_upload(
     let assets = {
         let mut list = state.moment_assets.lock().unwrap();
         list.push(asset.clone());
-        let _ = save_moment_assets(&state.moments_dir, &list);
-        list.clone()
+        let saved = save_moment_assets(&state.moments_dir, &list);
+        if saved.is_err() {
+            list.pop();
+        }
+        (saved, list.clone())
     };
+    if let Err(error) = assets.0 {
+        let _ = tokio::fs::remove_file(state.moments_dir.join(&asset.file)).await;
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": error.to_string() })),
+        )
+            .into_response();
+    }
+    let assets = assets.1;
     state.broadcast_all(&json!({ "type": "moment-assets", "assets": assets }));
     Json(json!({ "ok": true, "asset": asset })).into_response()
 }

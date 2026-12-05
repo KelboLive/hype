@@ -282,7 +282,7 @@
     video.className = "moment-video " + (moment.fit === "contain" || moment.fit === "stretch" ? moment.fit : "cover");
     video.muted = muted;
     video.volume = Math.max(0, Math.min(1, Number(moment.volume ?? 80) / 100));
-    video.currentTime = 0;
+    try { video.currentTime = 0; } catch (error) { /* metadata not ready yet */ }
     content.className = "moment-content";
     content.replaceChildren(video);
     video.onended = finish;
