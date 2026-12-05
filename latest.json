@@ -1,11 +1,11 @@
 {
-    "version":  "1.0.1",
-    "notes":  "Hype 1.0.1: clean overlay and widget links without the placeholder token.",
-    "pub_date":  "2026-12-05T01:26:31Z",
+    "version":  "1.1.0",
+    "notes":  "Hype 1.1.0: Flow run-of-show cues with scheduled alerts, sounds and TTS.",
+    "pub_date":  "2026-12-05T02:59:34Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUNFZyt0OGRoNDFVSzF2NzYvZ2UzS1Vsd0dtWFhPd1Y1YWdJRXBKaVVmYThOV1JSTis4eDZYcTNiOU1RMWdJRHM3bllNc0RLcmc1ell1S1FWNDJDU2dNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDMzOTc4CWZpbGU6SHlwZV8xLjAuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4wLjEKS1FBdHpvQlVLV2VLMXFqb08rT0dkY2pid3BXM0lFZnB1VVhBd3BhVlF4QWx0VXRGKzJhaG52aThhbkhQWG9kRmRyTVZuNzVhU1RqYkpEK3FZVEN3QWc9PQo=",
-                                             "url":  "https://github.com/KelboLive/hype/releases/download/v1.0.1/Hype_1.0.1_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUREUzTWg2SWxKZUdnZkhEdjR2M0c3MFBMM1ZPVUhWVlhSZGhlMVMwRWVLc1IyRGhNZzJSTHRxYW1GWDF3TWcxWUFObDlyQkZWNloyVGVqdXlDdEltVjBWZGkxZDY0and3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDM5NTU3CWZpbGU6SHlwZV8xLjEuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4xLjAKMDZyWHI3NktjVmk4MnRlVzlKR2lYbSs5WUMxSjZnUTlTRjBtZ0sydHZnc0ZqOE9GVk1ITkUwMU1mOVhyRk41MXVwUFc2NndESEpBYlNXbnRyaTNhQkE9PQo=",
+                                             "url":  "https://github.com/KelboLive/hype/releases/download/v1.1.0/Hype_1.1.0_x64-setup.exe"
                                          }
                   }
 }
