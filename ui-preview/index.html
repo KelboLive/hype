@@ -32,6 +32,7 @@
     <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.6-.7L3 21l1.8-5.4A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></symbol>
+    <symbol id="i-recap" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></symbol>
   </defs>
 </svg>
 
@@ -45,6 +46,7 @@
       <button class="nav-item" data-screen="alerts"><svg class="icon"><use href="#i-bell"/></svg><span>Alerts</span></button>
       <button class="nav-item" data-screen="flow" data-feature-nav="flow"><svg class="icon"><use href="#i-clock"/></svg><span>Flow</span></button>
       <button class="nav-item" data-screen="moments" data-feature-nav="moments"><svg class="icon"><use href="#i-zap"/></svg><span>Moments</span></button>
+      <button class="nav-item" data-screen="recap" data-feature-nav="recap"><svg class="icon"><use href="#i-recap"/></svg><span>Recap</span></button>
       <button class="nav-item" data-screen="overlays"><svg class="icon"><use href="#i-layout"/></svg><span>Overlays</span></button>
       <button class="nav-item" data-screen="voices"><svg class="icon"><use href="#i-mic"/></svg><span>Voices</span></button>
       <button class="nav-item" data-screen="viewers"><svg class="icon"><use href="#i-users"/></svg><span>Viewers</span></button>
@@ -113,6 +115,16 @@
           <button class="btn" data-test="follow" type="button">Test follow</button>
           <button class="btn" data-test="like" type="button">Test like</button>
           <button class="btn" data-test="chat" type="button">Test chat</button>
+        </div>
+      </div>
+
+      <div class="card" id="home-recap" style="margin-bottom:20px" hidden>
+        <div class="card-head">
+          <div>
+            <h2>Last stream</h2>
+            <p class="muted" id="home-recap-summary" style="margin:2px 0 0">No recap captured yet.</p>
+          </div>
+          <button class="btn" id="home-recap-open" type="button">Open recap</button>
         </div>
       </div>
 
@@ -645,6 +657,71 @@
       </div>
     </div>
 
+    <!-- RECAP -->
+    <section class="screen" id="screen-recap" data-feature="recap">
+      <div class="page-head">
+        <div>
+          <h1>Recap</h1>
+          <p class="lead" style="margin:0">Your stream as a designed post. The card follows the live session, then settles when you go offline.</p>
+        </div>
+        <span class="pill" id="recap-live-pill"><span class="dot"></span>Waiting for a stream</span>
+      </div>
+
+      <div class="recap-layout">
+        <div class="recap-stage">
+          <div class="recap-frame">
+            <canvas id="recap-canvas" width="1080" height="1920" aria-label="Recap card preview"></canvas>
+            <span class="recap-sample" id="recap-sample" hidden>Sample</span>
+          </div>
+          <div class="recap-caption">
+            <span>Neon Glass · 1080 × 1920</span>
+            <span id="recap-updated">—</span>
+          </div>
+        </div>
+
+        <div class="recap-side">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Session</h2>
+                <p class="muted" style="margin:2px 0 0" id="recap-session-label">No stream captured yet</p>
+              </div>
+              <button class="btn" id="recap-refresh" type="button">Refresh</button>
+            </div>
+            <div class="recap-metrics" id="recap-metrics"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Export</h2>
+                <p class="muted" style="margin:2px 0 0" id="recap-export-note">Save the card locally, then post it from your phone.</p>
+              </div>
+            </div>
+            <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:2px">
+              <button class="btn btn-primary" id="recap-export" type="button"><svg class="icon"><use href="#i-recap"/></svg>Save PNG</button>
+              <button class="btn" id="recap-download" type="button">Download</button>
+            </div>
+            <div class="recap-options">
+              <label class="check"><input type="checkbox" id="recap-hide-names"> Hide viewer names</label>
+              <label class="check"><input type="checkbox" id="recap-hide-totals"> Hide totals</label>
+            </div>
+            <p class="item-sub" id="recap-saved" style="margin:12px 0 0"></p>
+          </div>
+
+          <div class="card">
+            <h2>On the card</h2>
+            <ul class="recap-list">
+              <li>Tonight's coins, live time, peak viewers and new followers.</li>
+              <li>Three moments with timestamps, plus your top three gifters.</li>
+              <li>Your handle and the date, ready for a TikTok photo post.</li>
+            </ul>
+            <p class="item-sub" style="margin-top:10px">Names and totals can be hidden before you export.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- OVERLAYS -->
     <section class="screen" id="screen-overlays">
       <div class="page-head">
@@ -1030,6 +1107,7 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script src="sounds/library.js"></script>
+<script src="recap-card.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

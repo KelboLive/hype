@@ -2,20 +2,24 @@ pub mod audio;
 mod kokoro;
 mod piper;
 
+use audio::AudioSettings;
 use axum::{
+    Json, Router,
+    body::Bytes,
     extract::{
-        ws::{Message, WebSocket, WebSocketUpgrade},
         DefaultBodyLimit, Multipart, Path as AxPath, State,
+        ws::{Message, WebSocket, WebSocketUpgrade},
     },
-    http::{header, HeaderMap, HeaderValue, StatusCode, Uri},
+    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
-    Json, Router,
 };
 use futures_util::{SinkExt, StreamExt};
 use piratetok_live_rs::{
-    http::api::{fetch_room_info, FetchParams},
+    TikTokLive,
+    http::api::{FetchParams, fetch_room_info},
     structs::{
+        TikTokLiveEvent,
         proto::{
             messages::{
                 WebcastChatMessage, WebcastGiftMessage, WebcastLikeMessage, WebcastMemberMessage,
@@ -24,19 +28,16 @@ use piratetok_live_rs::{
             types::CommonMessageData,
             user::UserIdentity,
         },
-        TikTokLiveEvent,
     },
-    TikTokLive,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
-use audio::AudioSettings;
+use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering},
         Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering},
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -66,6 +67,8 @@ pub struct FeatureFlags {
     pub flow: bool,
     #[serde(default = "default_true")]
     pub moments: bool,
+    #[serde(default = "default_true")]
+    pub recap: bool,
 }
 
 impl Default for FeatureFlags {
@@ -79,6 +82,7 @@ impl Default for FeatureFlags {
             event_replay: true,
             flow: true,
             moments: true,
+            recap: true,
         }
     }
 }
@@ -107,6 +111,7 @@ pub struct Config {
     pub piper_dir: PathBuf,
     pub kokoro_dir: PathBuf,
     pub features_path: PathBuf,
+    pub recaps_dir: PathBuf,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -854,12 +859,7 @@ fn next_cue(
             _ => continue,
         };
         if best.as_ref().map(|item| at < item.2).unwrap_or(true) {
-            best = Some((
-                cue.id.clone(),
-                cue.name.clone(),
-                at,
-                cue_trigger_label(cue),
-            ));
+            best = Some((cue.id.clone(), cue.name.clone(), at, cue_trigger_label(cue)));
         }
     }
     best
@@ -874,7 +874,8 @@ fn rule_action(kind: &str, config: Value) -> RuleAction {
 }
 
 fn default_rules() -> Vec<Rule> {
-    vec![        Rule {
+    vec![
+        Rule {
             id: "gift-alert".into(),
             name: "Gift alert".into(),
             enabled: true,
@@ -885,9 +886,18 @@ fn default_rules() -> Vec<Rule> {
                 json!({ "type": "cooldown", "value": "Once per viewer per minute" }),
             ],
             actions: vec![
-                rule_action("alert", json!({ "layout": "Gift burst", "duration": 4, "useGiftArt": true })),
-                rule_action("sound", json!({ "name": "Card Fan 1", "trim": 3, "volume": 80 })),
-                rule_action("tts", json!({ "voice": "Use event default (Ryan)", "template": "{user} sent {gift}!" })),
+                rule_action(
+                    "alert",
+                    json!({ "layout": "Gift burst", "duration": 4, "useGiftArt": true }),
+                ),
+                rule_action(
+                    "sound",
+                    json!({ "name": "Card Fan 1", "trim": 3, "volume": 80 }),
+                ),
+                rule_action(
+                    "tts",
+                    json!({ "voice": "Use event default (Ryan)", "template": "{user} sent {gift}!" }),
+                ),
                 rule_action("wait", json!({ "seconds": 1 })),
             ],
             playback: Playback::default(),
@@ -900,9 +910,18 @@ fn default_rules() -> Vec<Rule> {
             trigger: json!({ "who": "New followers", "cooldown": "No cooldown" }),
             filters: vec![json!({ "type": "from", "value": "Everyone" })],
             actions: vec![
-                rule_action("alert", json!({ "layout": "Gift burst", "duration": 4, "useGiftArt": true })),
-                rule_action("sound", json!({ "name": "Card Fan 1", "trim": 3, "volume": 80 })),
-                rule_action("tts", json!({ "voice": "Use event default (Ryan)", "template": "Thanks for the follow, {user}!" })),
+                rule_action(
+                    "alert",
+                    json!({ "layout": "Gift burst", "duration": 4, "useGiftArt": true }),
+                ),
+                rule_action(
+                    "sound",
+                    json!({ "name": "Card Fan 1", "trim": 3, "volume": 80 }),
+                ),
+                rule_action(
+                    "tts",
+                    json!({ "voice": "Use event default (Ryan)", "template": "Thanks for the follow, {user}!" }),
+                ),
             ],
             playback: Playback::default(),
         },
@@ -914,8 +933,14 @@ fn default_rules() -> Vec<Rule> {
             trigger: json!({ "goal": 50000 }),
             filters: vec![],
             actions: vec![
-                rule_action("alert", json!({ "layout": "Minimal toast", "duration": 4, "useGiftArt": true })),
-                rule_action("sound", json!({ "name": "Card Fan 1", "trim": 2, "volume": 70 })),
+                rule_action(
+                    "alert",
+                    json!({ "layout": "Minimal toast", "duration": 4, "useGiftArt": true }),
+                ),
+                rule_action(
+                    "sound",
+                    json!({ "name": "Card Fan 1", "trim": 2, "volume": 70 }),
+                ),
             ],
             playback: Playback::default(),
         },
@@ -927,11 +952,23 @@ fn default_rules() -> Vec<Rule> {
             trigger: json!({ "gift": "Any gift", "value": "At least 999 coins" }),
             filters: vec![json!({ "type": "cooldown", "value": "No cooldown" })],
             actions: vec![
-                rule_action("alert", json!({ "layout": "Spotlight", "duration": 5, "useGiftArt": true })),
-                rule_action("sound", json!({ "name": "Card Fan 1", "trim": 5, "volume": 90 })),
-                rule_action("tts", json!({ "voice": "Use event default (Ryan)", "template": "Huge gift from {user}!" })),
+                rule_action(
+                    "alert",
+                    json!({ "layout": "Spotlight", "duration": 5, "useGiftArt": true }),
+                ),
+                rule_action(
+                    "sound",
+                    json!({ "name": "Card Fan 1", "trim": 5, "volume": 90 }),
+                ),
+                rule_action(
+                    "tts",
+                    json!({ "voice": "Use event default (Ryan)", "template": "Huge gift from {user}!" }),
+                ),
             ],
-            playback: Playback { queue: "Interrupt what is playing".into(), priority: "High".into() },
+            playback: Playback {
+                queue: "Interrupt what is playing".into(),
+                priority: "High".into(),
+            },
         },
     ]
 }
@@ -1066,6 +1103,464 @@ struct Counts {
     viewers: u64,
 }
 
+const SESSION_RECONNECT_GRACE_MS: i64 = 120_000;
+const SESSION_MAX_GIFTERS: usize = 800;
+const SESSION_KEEP_GIFTERS: usize = 400;
+const SESSION_MAX_GIFTS: usize = 300;
+const SESSION_KEEP_GIFTS: usize = 150;
+const SESSION_MAX_HIGHLIGHTS: usize = 24;
+const SESSION_MAX_FILES: usize = 30;
+
+const FOLLOW_MILESTONES: [i64; 8] = [50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000];
+const LIKE_MILESTONES: [i64; 7] = [1_000, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000];
+const SHARE_MILESTONES: [i64; 5] = [10, 50, 100, 500, 1_000];
+
+#[derive(Clone, Default)]
+struct SessionGifter {
+    name: String,
+    coins: i64,
+}
+
+#[derive(Clone, Default)]
+struct SessionGift {
+    name: String,
+    count: i64,
+    coins: i64,
+}
+
+#[derive(Clone, Default)]
+struct SessionHighlight {
+    at: i64,
+    kind: String,
+    title: String,
+    sub: String,
+    weight: i64,
+    key: String,
+}
+
+#[derive(Clone, Default)]
+struct SessionRecap {
+    started_at: Option<i64>,
+    ended_at: Option<i64>,
+    peak_viewers: i64,
+    coins: i64,
+    likes: i64,
+    likes_baseline: i64,
+    followers: i64,
+    shares: i64,
+    comments: i64,
+    joins: i64,
+    gifts: i64,
+    gifters: HashMap<String, SessionGifter>,
+    gifts_by_name: HashMap<String, SessionGift>,
+    highlights: Vec<SessionHighlight>,
+    fired_milestones: HashSet<String>,
+}
+
+impl SessionRecap {
+    fn new(now: i64) -> Self {
+        Self {
+            started_at: Some(now),
+            ..Default::default()
+        }
+    }
+
+    fn is_live(&self) -> bool {
+        self.started_at.is_some() && self.ended_at.is_none()
+    }
+
+    fn at(&self, now: i64) -> i64 {
+        self.started_at
+            .map(|start| (now - start).max(0))
+            .unwrap_or(0)
+    }
+
+    fn push_highlight(&mut self, highlight: SessionHighlight) {
+        if highlight.weight <= 0 {
+            return;
+        }
+        if !highlight.key.is_empty() && self.fired_milestones.contains(&highlight.key) {
+            return;
+        }
+        if !highlight.key.is_empty() {
+            self.fired_milestones.insert(highlight.key.clone());
+        }
+        self.highlights.push(highlight);
+        while self.highlights.len() > SESSION_MAX_HIGHLIGHTS {
+            let lowest = self
+                .highlights
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, item)| item.weight)
+                .map(|(index, _)| index);
+            match lowest {
+                Some(index) => {
+                    self.highlights.remove(index);
+                }
+                None => break,
+            }
+        }
+    }
+
+    fn trim_gifters(&mut self) {
+        if self.gifters.len() <= SESSION_MAX_GIFTERS {
+            return;
+        }
+        let mut ranked: Vec<(String, i64)> = self
+            .gifters
+            .iter()
+            .map(|(key, value)| (key.clone(), value.coins))
+            .collect();
+        ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        ranked.truncate(SESSION_KEEP_GIFTERS);
+        let keep: HashSet<String> = ranked.into_iter().map(|(key, _)| key).collect();
+        self.gifters.retain(|key, _| keep.contains(key));
+    }
+
+    fn trim_gifts(&mut self) {
+        if self.gifts_by_name.len() <= SESSION_MAX_GIFTS {
+            return;
+        }
+        let mut ranked: Vec<(String, i64)> = self
+            .gifts_by_name
+            .iter()
+            .map(|(key, value)| (key.clone(), value.coins))
+            .collect();
+        ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        ranked.truncate(SESSION_KEEP_GIFTS);
+        let keep: HashSet<String> = ranked.into_iter().map(|(key, _)| key).collect();
+        self.gifts_by_name.retain(|key, _| keep.contains(key));
+    }
+
+    fn record_chat(&mut self) {
+        if self.is_live() {
+            self.comments += 1;
+        }
+    }
+
+    fn record_join(&mut self) {
+        if self.is_live() {
+            self.joins += 1;
+        }
+    }
+
+    fn record_viewers(&mut self, viewers: i64) {
+        if self.is_live() && viewers > self.peak_viewers {
+            self.peak_viewers = viewers;
+        }
+    }
+
+    fn record_gift(
+        &mut self,
+        now: i64,
+        user_id: &str,
+        name: &str,
+        gift_name: &str,
+        repeat: i64,
+        coins: i64,
+    ) {
+        if !self.is_live() {
+            return;
+        }
+        let at = self.at(now);
+        let repeat = repeat.max(1);
+        self.coins = self.coins.saturating_add(coins);
+        self.gifts = self.gifts.saturating_add(repeat);
+
+        if !user_id.is_empty() {
+            let gifter = self.gifters.entry(user_id.to_string()).or_default();
+            if !name.is_empty() {
+                gifter.name = name.to_string();
+            }
+            gifter.coins = gifter.coins.saturating_add(coins);
+        }
+        if !gift_name.is_empty() {
+            let gift = self.gifts_by_name.entry(gift_name.to_string()).or_default();
+            gift.name = gift_name.to_string();
+            gift.count = gift.count.saturating_add(repeat);
+            gift.coins = gift.coins.saturating_add(coins);
+        }
+
+        if coins > 0 {
+            let title = if repeat > 1 {
+                format!("{gift_name} ×{repeat}")
+            } else {
+                gift_name.to_string()
+            };
+            self.push_highlight(SessionHighlight {
+                at,
+                kind: "gift".into(),
+                title,
+                sub: format!("from {name}"),
+                weight: coins,
+                key: String::new(),
+            });
+        }
+
+        if self.gifters.len() > SESSION_MAX_GIFTERS {
+            self.trim_gifters();
+        }
+        if self.gifts_by_name.len() > SESSION_MAX_GIFTS {
+            self.trim_gifts();
+        }
+    }
+
+    fn record_follow(&mut self, now: i64) {
+        if !self.is_live() {
+            return;
+        }
+        self.followers = self.followers.saturating_add(1);
+        for threshold in FOLLOW_MILESTONES {
+            if self.followers == threshold {
+                self.push_highlight(SessionHighlight {
+                    at: self.at(now),
+                    kind: "follow".into(),
+                    title: format!("+{threshold} followers"),
+                    sub: "this stream".into(),
+                    weight: 500 + threshold,
+                    key: format!("follow:{threshold}"),
+                });
+            }
+        }
+    }
+
+    fn record_like(&mut self, now: i64, total: i64) {
+        if !self.is_live() || total <= 0 {
+            return;
+        }
+        if self.likes_baseline <= 0 {
+            self.likes_baseline = (total - 1).max(0);
+        }
+        let value = (total - self.likes_baseline).max(0);
+        if value > self.likes {
+            self.likes = value;
+        }
+        for threshold in LIKE_MILESTONES {
+            if self.likes >= threshold {
+                self.push_highlight(SessionHighlight {
+                    at: self.at(now),
+                    kind: "like".into(),
+                    title: format!("{} likes", format_thousands(threshold)),
+                    sub: "milestone".into(),
+                    weight: 300 + threshold / 10,
+                    key: format!("like:{threshold}"),
+                });
+            }
+        }
+    }
+
+    fn record_share(&mut self, now: i64) {
+        if !self.is_live() {
+            return;
+        }
+        self.shares = self.shares.saturating_add(1);
+        for threshold in SHARE_MILESTONES {
+            if self.shares >= threshold {
+                self.push_highlight(SessionHighlight {
+                    at: self.at(now),
+                    kind: "share".into(),
+                    title: format!("{threshold} shares"),
+                    sub: "this stream".into(),
+                    weight: 200 + threshold * 2,
+                    key: format!("share:{threshold}"),
+                });
+            }
+        }
+    }
+
+    fn top_gifters(&self) -> Vec<Value> {
+        let mut ranked: Vec<&SessionGifter> = self.gifters.values().collect();
+        ranked.sort_by(|a, b| b.coins.cmp(&a.coins).then_with(|| a.name.cmp(&b.name)));
+        ranked
+            .into_iter()
+            .take(3)
+            .map(|gifter| {
+                let name = if gifter.name.trim().is_empty() {
+                    "viewer"
+                } else {
+                    gifter.name.as_str()
+                };
+                json!({ "name": name, "coins": gifter.coins })
+            })
+            .collect()
+    }
+
+    fn top_gifts(&self) -> Vec<Value> {
+        let mut ranked: Vec<&SessionGift> = self.gifts_by_name.values().collect();
+        ranked.sort_by(|a, b| {
+            b.coins
+                .cmp(&a.coins)
+                .then_with(|| b.count.cmp(&a.count))
+                .then_with(|| a.name.cmp(&b.name))
+        });
+        ranked
+            .into_iter()
+            .take(3)
+            .map(|gift| {
+                json!({
+                    "name": gift.name,
+                    "count": gift.count,
+                    "coins": gift.coins
+                })
+            })
+            .collect()
+    }
+
+    fn select_moments(&self) -> Vec<Value> {
+        let mut pool = self.highlights.clone();
+
+        if self.followers > 0 && !pool.iter().any(|item| item.kind == "follow") {
+            pool.push(SessionHighlight {
+                at: 0,
+                kind: "follow".into(),
+                title: format!("+{} followers", format_thousands(self.followers)),
+                sub: "this stream".into(),
+                weight: 60,
+                key: "fallback:follow".into(),
+            });
+        }
+        if self.likes > 0 && !pool.iter().any(|item| item.kind == "like") {
+            pool.push(SessionHighlight {
+                at: 0,
+                kind: "like".into(),
+                title: format!("{} likes", format_thousands(self.likes)),
+                sub: "this stream".into(),
+                weight: 50,
+                key: "fallback:like".into(),
+            });
+        }
+        if self.coins > 0 && !pool.iter().any(|item| item.kind == "gift") {
+            pool.push(SessionHighlight {
+                at: 0,
+                kind: "gift".into(),
+                title: format!("{} coins", format_thousands(self.coins)),
+                sub: "this stream".into(),
+                weight: 40,
+                key: "fallback:gift".into(),
+            });
+        }
+
+        let mut chosen: Vec<SessionHighlight> = Vec::new();
+        for kind in ["gift", "follow", "like", "share"] {
+            if chosen.len() >= 3 {
+                break;
+            }
+            if let Some(item) = pool
+                .iter()
+                .filter(|item| item.kind == kind)
+                .max_by_key(|item| item.weight)
+                .cloned()
+            {
+                chosen.push(item);
+            }
+        }
+        if chosen.len() < 3 {
+            let mut rest = pool;
+            rest.sort_by_key(|item| std::cmp::Reverse(item.weight));
+            for item in rest {
+                if chosen.len() >= 3 {
+                    break;
+                }
+                if chosen
+                    .iter()
+                    .any(|current| current.title == item.title && current.kind == item.kind)
+                {
+                    continue;
+                }
+                chosen.push(item);
+            }
+        }
+        chosen.sort_by_key(|item| item.at);
+        chosen
+            .into_iter()
+            .map(|item| {
+                json!({
+                    "at": item.at,
+                    "kind": item.kind,
+                    "title": item.title,
+                    "sub": item.sub
+                })
+            })
+            .collect()
+    }
+
+    fn to_json(&self, username: &str, live: bool, now: i64) -> Value {
+        let started = self.started_at.unwrap_or(now);
+        let ended = self.ended_at.unwrap_or(now);
+        json!({
+            "available": self.started_at.is_some(),
+            "live": live && self.ended_at.is_none(),
+            "username": username,
+            "session": {
+                "startedAt": self.started_at,
+                "endedAt": self.ended_at,
+                "durationMs": (ended - started).max(0),
+                "peakViewers": self.peak_viewers,
+                "coins": self.coins,
+                "likes": self.likes,
+                "followers": self.followers,
+                "shares": self.shares,
+                "comments": self.comments,
+                "joins": self.joins,
+                "gifts": self.gifts,
+                "topGifters": self.top_gifters(),
+                "topGifts": self.top_gifts(),
+                "moments": self.select_moments()
+            }
+        })
+    }
+}
+
+fn format_thousands(value: i64) -> String {
+    if value == 0 {
+        return "0".into();
+    }
+    let negative = value < 0;
+    let mut number = value.abs();
+    let mut digits: Vec<u8> = Vec::new();
+    while number > 0 {
+        digits.push((number % 10) as u8);
+        number /= 10;
+    }
+    let mut out = String::new();
+    let length = digits.len();
+    for (index, digit) in digits.iter().rev().enumerate() {
+        if index > 0 && (length - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push((b'0' + digit) as char);
+    }
+    if negative {
+        out.insert(0, '-');
+    }
+    out
+}
+
+fn prune_recaps(dir: &Path) {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(_) => return,
+    };
+    let mut files: Vec<PathBuf> = entries
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .map(|name| name.starts_with("recap-"))
+                .unwrap_or(false)
+        })
+        .collect();
+    if files.len() <= SESSION_MAX_FILES {
+        return;
+    }
+    files.sort();
+    let remove = files.len() - SESSION_MAX_FILES;
+    for path in files.into_iter().take(remove) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ViewerRecord {
@@ -1131,6 +1626,9 @@ struct AppState {
     kokoro_dir: PathBuf,
     features_path: PathBuf,
     features: Mutex<FeatureFlags>,
+    recaps_dir: PathBuf,
+    session: Mutex<SessionRecap>,
+    last_recap: Mutex<Option<Value>>,
     tts_lock: Mutex<()>,
     cooldowns: Mutex<HashMap<String, Instant>>,
     followers: Mutex<HashSet<String>>,
@@ -1177,6 +1675,10 @@ impl AppState {
             .ok()
             .and_then(|text| serde_json::from_str::<FeatureFlags>(&text).ok())
             .unwrap_or_default();
+        let _ = std::fs::create_dir_all(&config.recaps_dir);
+        let last_recap = std::fs::read_to_string(config.recaps_dir.join("last.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok());
 
         Arc::new(Self {
             username: config.username.clone(),
@@ -1203,6 +1705,9 @@ impl AppState {
             kokoro_dir: config.kokoro_dir.clone(),
             features_path: config.features_path.clone(),
             features: Mutex::new(features),
+            recaps_dir: config.recaps_dir.clone(),
+            session: Mutex::new(SessionRecap::default()),
+            last_recap: Mutex::new(last_recap),
             tts_lock: Mutex::new(()),
             cooldowns: Mutex::new(HashMap::new()),
             followers: Mutex::new(HashSet::new()),
@@ -1321,6 +1826,95 @@ impl AppState {
             status.title = title;
             status.viewers = viewers;
             status.message = "Live".into();
+        }
+    }
+
+    fn begin_session(&self, now: i64) {
+        let mut session = self.session.lock().unwrap();
+        if session.started_at.is_none() {
+            *session = SessionRecap::new(now);
+            return;
+        }
+        if let Some(ended) = session.ended_at {
+            if now.saturating_sub(ended) <= SESSION_RECONNECT_GRACE_MS {
+                session.ended_at = None;
+                return;
+            }
+            *session = SessionRecap::new(now);
+        }
+    }
+
+    fn finalize_session(&self) {
+        let now = now_ms();
+        let payload = {
+            let mut session = self.session.lock().unwrap();
+            if session.started_at.is_none() || session.ended_at.is_some() {
+                return;
+            }
+            session.ended_at = Some(now);
+            session.to_json(&self.username, false, now)
+        };
+
+        *self.last_recap.lock().unwrap() = Some(payload.clone());
+        if !self.features.lock().unwrap().recap {
+            return;
+        }
+
+        let dir = self.recaps_dir.clone();
+        let _ = std::fs::create_dir_all(&dir);
+        if let Ok(bytes) = serde_json::to_vec_pretty(&payload) {
+            let _ = std::fs::write(dir.join("last.json"), &bytes);
+            let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+            let _ = std::fs::write(dir.join(format!("recap-{stamp}.json")), &bytes);
+        }
+        prune_recaps(&dir);
+    }
+
+    fn recap_chat(&self) {
+        self.session.lock().unwrap().record_chat();
+    }
+
+    fn recap_join(&self) {
+        self.session.lock().unwrap().record_join();
+    }
+
+    fn recap_viewers(&self, viewers: i64) {
+        self.session.lock().unwrap().record_viewers(viewers);
+    }
+
+    fn recap_follow(&self, now: i64) {
+        self.session.lock().unwrap().record_follow(now);
+    }
+
+    fn recap_share(&self, now: i64) {
+        self.session.lock().unwrap().record_share(now);
+    }
+
+    fn recap_like(&self, now: i64, total: i64) {
+        self.session.lock().unwrap().record_like(now, total);
+    }
+
+    fn recap_gift(
+        &self,
+        now: i64,
+        user_id: &str,
+        name: &str,
+        gift_name: &str,
+        repeat: i64,
+        coins: i64,
+    ) {
+        self.session
+            .lock()
+            .unwrap()
+            .record_gift(now, user_id, name, gift_name, repeat, coins);
+    }
+
+    fn recap_payload(&self, live: bool, now: i64) -> Value {
+        let session = self.session.lock().unwrap();
+        if session.started_at.is_some() {
+            session.to_json(&self.username, live, now)
+        } else {
+            json!({ "available": false, "live": live, "username": self.username })
         }
     }
 
@@ -1453,18 +2047,12 @@ impl AppState {
                     .get("giftId")
                     .and_then(Value::as_i64)
                     .unwrap_or(0);
-                let gift_name = event
-                    .get("giftName")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                let event_id = event
-                    .get("giftId")
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0);
+                let gift_name = event.get("giftName").and_then(Value::as_str).unwrap_or("");
+                let event_id = event.get("giftId").and_then(Value::as_i64).unwrap_or(0);
                 if wanted_gift != "Any gift" || wanted_id != 0 {
                     let id_match = wanted_id != 0 && event_id == wanted_id;
-                    let name_match = wanted_gift != "Any gift"
-                        && wanted_gift.eq_ignore_ascii_case(gift_name);
+                    let name_match =
+                        wanted_gift != "Any gift" && wanted_gift.eq_ignore_ascii_case(gift_name);
                     if !id_match && !name_match {
                         return false;
                     }
@@ -1573,10 +2161,7 @@ impl AppState {
                         .get("op")
                         .and_then(Value::as_str)
                         .unwrap_or("at least");
-                    let wanted = filter
-                        .get("value")
-                        .and_then(Value::as_i64)
-                        .unwrap_or(0);
+                    let wanted = filter.get("value").and_then(Value::as_i64).unwrap_or(0);
                     let total = event
                         .get("totalDiamonds")
                         .and_then(Value::as_i64)
@@ -1626,8 +2211,7 @@ impl AppState {
                     .and_then(|user| user.get("uniqueId"))
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                !unique_id.is_empty()
-                    && self.followers.lock().unwrap().contains(unique_id)
+                !unique_id.is_empty() && self.followers.lock().unwrap().contains(unique_id)
             }
             // Subscriber and VIP status is not exposed by the read-only events yet.
             _ => true,
@@ -1651,11 +2235,25 @@ impl AppState {
     }
 
     fn fire_rule(self: &Arc<Self>, rule: &Rule, event: &Value) {
-        self.fire_actions(&rule.id, &rule.name, &rule.actions, &rule.playback, event, "rule");
+        self.fire_actions(
+            &rule.id,
+            &rule.name,
+            &rule.actions,
+            &rule.playback,
+            event,
+            "rule",
+        );
     }
 
     fn fire_cue(self: &Arc<Self>, cue: &Cue, event: &Value) {
-        self.fire_actions(&cue.id, &cue.name, &cue.actions, &cue.playback, event, "flow");
+        self.fire_actions(
+            &cue.id,
+            &cue.name,
+            &cue.actions,
+            &cue.playback,
+            event,
+            "flow",
+        );
     }
 
     fn fire_actions(
@@ -1729,11 +2327,7 @@ impl AppState {
         let mut due: Vec<Cue> = Vec::new();
         {
             let set = self.flows.lock().unwrap();
-            let active = match set
-                .flows
-                .iter()
-                .find(|flow| flow.id == set.active_flow_id)
-            {
+            let active = match set.flows.iter().find(|flow| flow.id == set.active_flow_id) {
                 Some(flow) if flow.enabled => flow,
                 _ => {
                     drop(set);
@@ -1867,10 +2461,7 @@ impl AppState {
         } else {
             0
         };
-        let active = set
-            .flows
-            .iter()
-            .find(|flow| flow.id == set.active_flow_id);
+        let active = set.flows.iter().find(|flow| flow.id == set.active_flow_id);
         let next = active
             .filter(|flow| flow.enabled)
             .and_then(|flow| next_cue(flow, &rt, now, live, anchor, rt.offline_at))
@@ -1985,7 +2576,8 @@ impl AppState {
         } else {
             level.queue.clone()
         };
-        let effective_volume = ((playback.volume as u32 * level.volume as u32) / 100).min(100) as u8;
+        let effective_volume =
+            ((playback.volume as u32 * level.volume as u32) / 100).min(100) as u8;
         let moment = json!({
             "id": format!("{}:{}", pack.id, level.id),
             "packId": pack.id,
@@ -2145,10 +2737,7 @@ impl AppState {
             .unwrap_or(false);
         let key = format!("{user_id}:{gift_id}");
         let now = now_ms();
-        let gift_image = event
-            .get("giftImage")
-            .and_then(Value::as_str)
-            .unwrap_or("");
+        let gift_image = event.get("giftImage").and_then(Value::as_str).unwrap_or("");
 
         self.ensure_moment_stream();
         let mut chosen: Option<(MomentPack, MomentLevel, MomentPlayback)> = None;
@@ -2159,8 +2748,7 @@ impl AppState {
             }
             let mut rt = self.moment_runtime.lock().unwrap();
             if rt.combos.len() > 4096 {
-                rt.combos
-                    .retain(|_, combo| now - combo.last_at < 120_000);
+                rt.combos.retain(|_, combo| now - combo.last_at < 120_000);
             }
             let entry = rt.combos.entry(key.clone()).or_default();
             if entry.last_at > 0 && now - entry.last_at > 8_000 {
@@ -2338,10 +2926,8 @@ impl AppState {
         } else {
             audio::resolve_device_name(&settings, requested_device)
         };
-        let path = std::env::temp_dir().join(format!(
-            "hype-tts-{}.wav",
-            uuid::Uuid::new_v4().simple()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("hype-tts-{}.wav", uuid::Uuid::new_v4().simple()));
 
         let epoch = audio::playback_epoch();
         let result = self
@@ -2393,7 +2979,8 @@ impl AppState {
     }
 
     fn sample_event(&self, kind: &str) -> Value {
-        let user = json!({ "uniqueId": "hype_test", "nickname": "TestViewer", "profilePictureUrl": "" });
+        let user =
+            json!({ "uniqueId": "hype_test", "nickname": "TestViewer", "profilePictureUrl": "" });
         let timestamp = now_ms();
         match kind {
             "gift" => json!({
@@ -2499,22 +3086,10 @@ fn render_tts_template(template: &str, event: &Value) -> String {
         .and_then(Value::as_i64)
         .or_else(|| event.get("totalLikeCount").and_then(Value::as_i64))
         .unwrap_or(1);
-    let comment = event
-        .get("comment")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    let cue = event
-        .get("cue")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    let minutes = event
-        .get("minutes")
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
-    let viewers = event
-        .get("viewers")
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
+    let comment = event.get("comment").and_then(Value::as_str).unwrap_or("");
+    let cue = event.get("cue").and_then(Value::as_str).unwrap_or("");
+    let minutes = event.get("minutes").and_then(Value::as_i64).unwrap_or(0);
+    let viewers = event.get("viewers").and_then(Value::as_i64).unwrap_or(0);
 
     template
         .replace("{user}", name)
@@ -2580,6 +3155,7 @@ fn handle_chat(state: &Arc<AppState>, message: WebcastChatMessage) -> bool {
         counts.total += 1;
         counts.chat += 1;
     }
+    state.recap_chat();
 
     if first_chat {
         state.broadcast_all(&json!({
@@ -2642,6 +3218,9 @@ fn handle_join(state: &Arc<AppState>, message: WebcastMemberMessage) -> bool {
         counts.total += 1;
         counts.join += 1;
     }
+    if first_join {
+        state.recap_join();
+    }
 
     if first_join {
         state.broadcast_all(&json!({
@@ -2696,6 +3275,7 @@ fn handle_follow(state: &Arc<AppState>, message: WebcastSocialMessage) -> bool {
         counts.total += 1;
         counts.follow += 1;
     }
+    state.recap_follow(now_ms());
 
     state.broadcast_all(&json!({
         "type": "welcome",
@@ -2727,6 +3307,7 @@ fn handle_share(state: &Arc<AppState>, message: WebcastSocialMessage) -> bool {
         counts.total += 1;
         counts.share += 1;
     }
+    state.recap_share(now_ms());
     state.check_share_moment();
 
     true
@@ -2781,6 +3362,17 @@ fn handle_gift(state: &Arc<AppState>, message: WebcastGiftMessage) -> bool {
         counts.gift += 1;
     }
 
+    if !message.is_streak_over() {
+        let user = message.user.as_ref();
+        let user_id = user.map(|item| item.unique_id.clone()).unwrap_or_default();
+        let name = user
+            .map(|item| item.nickname.clone())
+            .filter(|nickname| !nickname.trim().is_empty())
+            .unwrap_or_else(|| user_id.clone());
+        let repeat = message.repeat_count.max(1) as i64;
+        state.recap_gift(now_ms(), &user_id, &name, &gift_name, repeat, diamonds);
+    }
+
     true
 }
 
@@ -2832,6 +3424,7 @@ fn handle_like(state: &Arc<AppState>, message: WebcastLikeMessage) -> bool {
         counts.total += 1;
         counts.like += 1;
     }
+    state.recap_like(now_ms(), message.total_like_count);
 
     true
 }
@@ -2848,6 +3441,7 @@ fn handle_viewers(state: &Arc<AppState>, message: WebcastRoomUserSeqMessage) -> 
     } else {
         message.total_user
     };
+    state.recap_viewers(viewers);
     state.update_status(|status| {
         if status.state == "live" {
             status.viewers = viewers;
@@ -2869,6 +3463,7 @@ fn process_event(state: &Arc<AppState>, event: TikTokLiveEvent) -> bool {
         TikTokLiveEvent::Connected { room_id } => {
             let now = now_ms();
             state.connected_at.store(now, Ordering::Relaxed);
+            state.begin_session(now);
             let room_id_for_fetch = room_id.clone();
             state.update_status(|status| {
                 status.state = "live".into();
@@ -2907,6 +3502,7 @@ fn process_event(state: &Arc<AppState>, event: TikTokLiveEvent) -> bool {
             true
         }
         TikTokLiveEvent::Disconnected => {
+            state.finalize_session();
             state.update_status(|status| {
                 status.state = "offline".into();
                 status.message = "Disconnected".into();
@@ -2915,6 +3511,7 @@ fn process_event(state: &Arc<AppState>, event: TikTokLiveEvent) -> bool {
             false
         }
         TikTokLiveEvent::LiveEnded(_) => {
+            state.finalize_session();
             state.update_status(|status| {
                 status.state = "offline".into();
                 status.message = "Live ended".into();
@@ -2976,6 +3573,7 @@ async fn run_engine(state: Arc<AppState>) {
             }
         }
 
+        state.finalize_session();
         state.update_status(|status| {
             status.state = "offline".into();
             status.message = "Stream ended".into();
@@ -3039,6 +3637,100 @@ async fn api_status(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let counts = state.counts.lock().unwrap().clone();
     let clients = state.clients.lock().unwrap().len();
     Json(json!({ "status": status, "counts": counts, "clients": clients }))
+}
+
+const RECAP_MAX_BYTES: usize = 24 * 1024 * 1024;
+
+async fn api_recap(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let enabled = state.features.lock().unwrap().recap;
+    let live = {
+        let status = state.status.lock().unwrap();
+        matches!(
+            status.state.as_str(),
+            "live" | "reconnecting" | "connecting"
+        )
+    };
+
+    if !enabled {
+        return Json(json!({
+            "available": false,
+            "enabled": false,
+            "live": false,
+            "username": state.username
+        }));
+    }
+
+    let payload = state.recap_payload(live, now_ms());
+    if payload
+        .get("available")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
+        let mut payload = payload;
+        payload["enabled"] = json!(true);
+        return Json(payload);
+    }
+
+    if let Some(mut last) = state.last_recap.lock().unwrap().clone() {
+        last["live"] = json!(false);
+        last["enabled"] = json!(true);
+        return Json(last);
+    }
+
+    let mut payload = payload;
+    payload["enabled"] = json!(true);
+    Json(payload)
+}
+
+async fn api_recap_export(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
+    if !state.features.lock().unwrap().recap {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({ "error": "Recap is turned off" })),
+        )
+            .into_response();
+    }
+    if !body.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Expected a PNG image" })),
+        )
+            .into_response();
+    }
+    if body.len() > RECAP_MAX_BYTES {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(json!({ "error": "PNG is too large" })),
+        )
+            .into_response();
+    }
+
+    let dir = state.recaps_dir.clone();
+    if let Err(error) = tokio::fs::create_dir_all(&dir).await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("{error}") })),
+        )
+            .into_response();
+    }
+
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let file = format!("recap-{stamp}.png");
+    let path = dir.join(&file);
+    if let Err(error) = tokio::fs::write(&path, &body).await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("{error}") })),
+        )
+            .into_response();
+    }
+
+    Json(json!({
+        "ok": true,
+        "file": file,
+        "path": path.display().to_string()
+    }))
+    .into_response()
 }
 
 const SOUND_MAX_BYTES: usize = 32 * 1024 * 1024;
@@ -3241,7 +3933,11 @@ async fn api_sounds_upload(
         eprintln!("[rust] could not save sounds index: {error}");
     }
 
-    (StatusCode::CREATED, Json(json!({ "ok": true, "sound": record }))).into_response()
+    (
+        StatusCode::CREATED,
+        Json(json!({ "ok": true, "sound": record })),
+    )
+        .into_response()
 }
 
 async fn api_sounds_delete(
@@ -3507,10 +4203,7 @@ async fn api_flow(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     Json(json!({ "ok": true, "flow": flow, "state": state.flow_state_json() }))
 }
 
-async fn api_flow_put(
-    State(state): State<Arc<AppState>>,
-    Json(set): Json<FlowSet>,
-) -> Response {
+async fn api_flow_put(State(state): State<Arc<AppState>>, Json(set): Json<FlowSet>) -> Response {
     match state.replace_flows(set.clone()) {
         Ok(()) => {
             state.broadcast_all(&json!({ "type": "flow", "flow": set }));
@@ -3540,10 +4233,7 @@ async fn api_flow_reset(State(state): State<Arc<AppState>>) -> Response {
     Json(json!({ "ok": true })).into_response()
 }
 
-async fn api_flow_run(
-    State(state): State<Arc<AppState>>,
-    Json(body): Json<Value>,
-) -> Response {
+async fn api_flow_run(State(state): State<Arc<AppState>>, Json(body): Json<Value>) -> Response {
     let id = body.get("id").and_then(Value::as_str).unwrap_or("");
     let test = body.get("test").and_then(Value::as_bool).unwrap_or(false);
     match state.run_cue_manual(id, test) {
@@ -3588,10 +4278,7 @@ async fn api_moments_state(State(state): State<Arc<AppState>>) -> impl IntoRespo
     Json(state.moment_state_json())
 }
 
-async fn api_moments_test(
-    State(state): State<Arc<AppState>>,
-    Json(body): Json<Value>,
-) -> Response {
+async fn api_moments_test(State(state): State<Arc<AppState>>, Json(body): Json<Value>) -> Response {
     let pack_id = body.get("packId").and_then(Value::as_str).unwrap_or("");
     let level_id = body.get("levelId").and_then(Value::as_str).unwrap_or("");
     match state.run_moment_manual(pack_id, level_id, true) {
@@ -3904,10 +4591,7 @@ async fn api_tts_stop(State(state): State<Arc<AppState>>) -> Response {
     Json(json!({ "ok": true })).into_response()
 }
 
-async fn api_tts_test(
-    State(state): State<Arc<AppState>>,
-    Json(body): Json<Value>,
-) -> Response {
+async fn api_tts_test(State(state): State<Arc<AppState>>, Json(body): Json<Value>) -> Response {
     if !state.features.lock().unwrap().tts {
         return (
             StatusCode::CONFLICT,
@@ -3990,10 +4674,8 @@ async fn api_tts_test(
 async fn api_rules(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let rules = state.rules.lock().unwrap().clone();
     Json(json!({ "version": 1, "rules": rules }))
-}async fn api_rules_put(
-    State(state): State<Arc<AppState>>,
-    Json(set): Json<RuleSet>,
-) -> Response {
+}
+async fn api_rules_put(State(state): State<Arc<AppState>>, Json(set): Json<RuleSet>) -> Response {
     match state.replace_rules(set) {
         Ok(()) => {
             let rules = state.rules.lock().unwrap().clone();
@@ -4007,10 +4689,7 @@ async fn api_rules(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     }
 }
 
-async fn api_rules_test(
-    State(state): State<Arc<AppState>>,
-    Json(body): Json<Value>,
-) -> Response {
+async fn api_rules_test(State(state): State<Arc<AppState>>, Json(body): Json<Value>) -> Response {
     let id = body.get("id").and_then(Value::as_str).unwrap_or("");
     let rule = state
         .rules
@@ -4063,10 +4742,7 @@ async fn api_layout(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     Json(layout)
 }
 
-async fn api_layout_put(
-    State(state): State<Arc<AppState>>,
-    Json(value): Json<Value>,
-) -> Response {
+async fn api_layout_put(State(state): State<Arc<AppState>>, Json(value): Json<Value>) -> Response {
     match state.replace_layout(value.clone()) {
         Ok(()) => {
             state.broadcast_all(&json!({ "type": "layout", "layout": value }));
@@ -4080,10 +4756,7 @@ async fn api_layout_put(
     }
 }
 
-async fn ws_handler(
-    ws: WebSocketUpgrade,
-    State(state): State<Arc<AppState>>,
-) -> impl IntoResponse {
+async fn ws_handler(ws: WebSocketUpgrade, State(state): State<Arc<AppState>>) -> impl IntoResponse {
     ws.on_upgrade(move |socket| handle_socket(socket, state))
 }
 
@@ -4122,9 +4795,15 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>) {
         let Ok(value) = serde_json::from_str::<Value>(text.as_str()) else {
             continue;
         };
-        let kind = value.get("type").and_then(|kind| kind.as_str()).unwrap_or("");
+        let kind = value
+            .get("type")
+            .and_then(|kind| kind.as_str())
+            .unwrap_or("");
         if kind == "client" {
-            let role = value.get("role").and_then(|role| role.as_str()).unwrap_or("");
+            let role = value
+                .get("role")
+                .and_then(|role| role.as_str())
+                .unwrap_or("");
             if role == "moments" {
                 if let Some(client) = state.clients.lock().unwrap().get_mut(&id) {
                     client.moment = true;
@@ -4167,11 +4846,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>) {
 async fn static_handler(State(state): State<Arc<AppState>>, uri: Uri) -> Response {
     let relative = {
         let path = uri.path().trim_start_matches('/');
-        if path.is_empty() {
-            "index.html"
-        } else {
-            path
-        }
+        if path.is_empty() { "index.html" } else { path }
     };
 
     let root = match state.ui_root.canonicalize() {
@@ -4317,6 +4992,8 @@ pub async fn run(config: Config, listener: std::net::TcpListener) -> anyhow::Res
     let app = Router::new()
         .route("/ws", get(ws_handler))
         .route("/api/status", get(api_status))
+        .route("/api/recap", get(api_recap))
+        .route("/api/recap/export", post(api_recap_export))
         .route("/api/rules", get(api_rules).put(api_rules_put))
         .route("/api/rules/test", post(api_rules_test))
         .route("/api/rules/simulate", post(api_rules_simulate))
@@ -4353,4 +5030,147 @@ pub async fn run(config: Config, listener: std::net::TcpListener) -> anyhow::Res
     println!("[rust] watching @{}", config.username);
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod recap_tests {
+    use super::*;
+
+    #[test]
+    fn formats_thousands() {
+        assert_eq!(format_thousands(0), "0");
+        assert_eq!(format_thousands(999), "999");
+        assert_eq!(format_thousands(1_000), "1,000");
+        assert_eq!(format_thousands(12_480), "12,480");
+        assert_eq!(format_thousands(1_234_567), "1,234,567");
+    }
+
+    #[test]
+    fn gift_session_ranks_gifters_and_gifts() {
+        let mut session = SessionRecap::new(1_000);
+        session.record_gift(11_000, "u1", "Kofi", "Rose", 100, 1_000);
+        session.record_gift(12_000, "u2", "milo", "Galaxy", 1, 5_000);
+
+        assert_eq!(session.coins, 6_000);
+        assert_eq!(session.gifts, 101);
+
+        let payload = session.to_json("kelbo", true, 21_000);
+        let gifters = payload["session"]["topGifters"].as_array().unwrap();
+        assert_eq!(gifters[0]["name"], "milo");
+        assert_eq!(gifters[0]["coins"], 5_000);
+        assert_eq!(gifters[1]["name"], "Kofi");
+
+        let gifts = payload["session"]["topGifts"].as_array().unwrap();
+        assert_eq!(gifts[0]["name"], "Galaxy");
+        assert_eq!(gifts[1]["name"], "Rose");
+
+        let moments = payload["session"]["moments"].as_array().unwrap();
+        assert_eq!(moments.len(), 2);
+        assert!(moments.iter().all(|moment| moment["kind"] == "gift"));
+    }
+
+    #[test]
+    fn follow_and_like_milestones_are_captured_once() {
+        let mut session = SessionRecap::new(0);
+        for index in 0..50 {
+            session.record_follow(index);
+        }
+        assert_eq!(session.followers, 50);
+
+        session.record_like(60, 1_000);
+        assert_eq!(session.likes, 1);
+        session.record_like(61, 5_000);
+        assert_eq!(session.likes, 4_001);
+        session.record_like(62, 20_000);
+        assert_eq!(session.likes, 19_001);
+
+        let payload = session.to_json("kelbo", true, 70);
+        let moments = payload["session"]["moments"].as_array().unwrap();
+        assert!(
+            moments
+                .iter()
+                .any(|moment| moment["title"] == "+50 followers")
+        );
+        assert!(
+            moments
+                .iter()
+                .any(|moment| moment["title"] == "10,000 likes")
+        );
+
+        let follow_count = moments
+            .iter()
+            .filter(|moment| moment["title"] == "+50 followers")
+            .count();
+        assert_eq!(follow_count, 1);
+    }
+
+    #[test]
+    fn ended_sessions_stop_recording() {
+        let mut session = SessionRecap::new(0);
+        session.ended_at = Some(10);
+        session.record_gift(20, "u1", "Kofi", "Rose", 1, 100);
+        session.record_follow(20);
+        session.record_like(20, 1_000);
+        assert_eq!(session.coins, 0);
+        assert_eq!(session.followers, 0);
+        assert_eq!(session.likes, 0);
+    }
+}
+
+#[cfg(test)]
+mod recap_state_tests {
+    use super::*;
+
+    fn test_config(dir: &Path) -> Config {
+        Config {
+            username: "kelbo.test".into(),
+            ui_root: dir.join("ui"),
+            history_path: dir.join("viewers.json"),
+            rules_path: dir.join("rules.json"),
+            flows_path: dir.join("flows.json"),
+            moments_path: dir.join("moments.json"),
+            moments_dir: dir.join("moments"),
+            layout_path: dir.join("layout.json"),
+            sounds_dir: dir.join("sounds"),
+            audio_path: dir.join("audio.json"),
+            voices_dir: dir.join("voices"),
+            piper_dir: dir.join("piper"),
+            kokoro_dir: dir.join("kokoro"),
+            features_path: dir.join("features.json"),
+            recaps_dir: dir.join("recaps"),
+        }
+    }
+
+    #[test]
+    fn app_state_persists_last_recap() {
+        let dir = std::env::temp_dir().join(format!("hype-recap-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = test_config(&dir);
+        let state = AppState::new(&config);
+
+        state.begin_session(now_ms() - 60_000);
+        state.recap_gift(now_ms(), "u1", "Kofi", "Rose", 2, 100);
+        state.finalize_session();
+
+        let text = std::fs::read_to_string(dir.join("recaps").join("last.json")).unwrap();
+        let payload: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(payload["username"], "kelbo.test");
+        assert_eq!(payload["session"]["coins"], 100);
+        assert_eq!(payload["session"]["topGifters"][0]["name"], "Kofi");
+
+        let files = std::fs::read_dir(dir.join("recaps"))
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_str()
+                    .map(|name| name.starts_with("recap-"))
+                    .unwrap_or(false)
+            })
+            .count();
+        assert_eq!(files, 1);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

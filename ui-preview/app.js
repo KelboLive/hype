@@ -10,6 +10,7 @@ function showScreen(id, updateHash = true) {
   navItems.forEach(n => n.classList.toggle("active", n.dataset.screen === target));
   if (updateHash) location.hash = target;
   if (target === "events") setTimeout(renderEventConsole, 0);
+  if (target === "home") setTimeout(refreshHomeRecap, 0);
   if (target === "overlays") setTimeout(() => {
     canvas.querySelectorAll(".widget").forEach(scaleWidget);
     const current = selected && document.contains(selected) ? selected : canvas.querySelector(".widget");
@@ -18,6 +19,7 @@ function showScreen(id, updateHash = true) {
   if (target === "settings") setTimeout(() => window.refreshHypeUpdater?.(), 0);
   if (target === "flow") setTimeout(renderFlowState, 0);
   if (target === "moments") setTimeout(refreshMomentState, 0);
+  if (target === "recap") setTimeout(refreshRecap, 0);
   if (target !== "flow" && typeof closeCueEditor === "function") closeCueEditor();
   if (target !== "moments") {
     if (typeof closeMomentEditor === "function") closeMomentEditor();
@@ -34,7 +36,8 @@ const FEATURE_DEFS = [
   { id: "welcomes", name: "Welcomes", desc: "Spoken greetings for new, returning and following viewers.", icon: "#i-users", group: "Viewers" },
   { id: "eventReplay", name: "Event replay", desc: "Replay the last minute from the Events console.", icon: "#i-activity", group: "Events" },
   { id: "flow", name: "Flow", desc: "Scheduled run-of-show cues with alerts, sounds and TTS.", icon: "#i-clock", group: "Core" },
-  { id: "moments", name: "Moments", desc: "Full-screen clips for gift combos and stream milestones.", icon: "#i-zap", group: "Core" }
+  { id: "moments", name: "Moments", desc: "Full-screen clips for gift combos and stream milestones.", icon: "#i-zap", group: "Core" },
+  { id: "recap", name: "Recap", desc: "An end-of-stream card with stats, moments and top gifters.", icon: "#i-recap", group: "Core" }
 ];
 let featureFlags = {};
 FEATURE_DEFS.forEach(def => { featureFlags[def.id] = true; });
@@ -121,6 +124,13 @@ function applyFeatureFlags() {
   }
   if (!featureEnabled("moments") && document.getElementById("screen-moments")?.classList.contains("active")) {
     showScreen("home");
+  }
+  if (!featureEnabled("recap") && document.getElementById("screen-recap")?.classList.contains("active")) {
+    showScreen("home");
+  }
+  if (!featureEnabled("recap")) {
+    const homeRecap = document.getElementById("home-recap");
+    if (homeRecap) homeRecap.hidden = true;
   }
 
   const ttsCard = document.getElementById("goxlr-status")?.closest(".card");
@@ -3840,6 +3850,7 @@ const COMMANDS = [
   { group: "Go to", label: "Alerts", hint: "Rules, media and sounds", icon: "i-bell", run: () => showScreen("alerts") },
   { group: "Go to", label: "Flow", hint: "Scheduled run-of-show cues", icon: "i-clock", feature: "flow", run: () => showScreen("flow") },
   { group: "Go to", label: "Moments", hint: "Full-screen milestone clips", icon: "i-zap", feature: "moments", run: () => showScreen("moments") },
+  { group: "Go to", label: "Recap", hint: "Last stream as a designed post", icon: "i-recap", feature: "recap", run: () => showScreen("recap") },
   { group: "Go to", label: "Overlays", hint: "Widgets and layout", icon: "i-layout", run: () => showScreen("overlays") },
   { group: "Go to", label: "Voices", hint: "Text to speech", icon: "i-mic", run: () => showScreen("voices") },
   { group: "Go to", label: "Viewers", hint: "Spoken welcomes", icon: "i-users", run: () => showScreen("viewers") },
@@ -5245,6 +5256,214 @@ document.addEventListener("keydown", event => {
     if (settings && settings.classList.contains("active") && !document.hidden) refresh();
   }, 3000);
 })();
+
+// ---------- Recap ----------
+let recapState = null;
+let recapUsername = "";
+let recapLoading = false;
+let recapSaving = false;
+
+function recapNumber(value) {
+  return window.HypeRecap ? HypeRecap.formatNumber(value) : String(value || 0);
+}
+
+function recapDuration(value) {
+  return window.HypeRecap ? HypeRecap.formatDuration(value) : "";
+}
+
+function recapOptions() {
+  return {
+    hideNames: !!document.getElementById("recap-hide-names")?.checked,
+    hideTotals: !!document.getElementById("recap-hide-totals")?.checked
+  };
+}
+
+function recapPayload() {
+  if (recapState) return recapState;
+  const username = recapUsername || liveStatus?.username || "yourhandle";
+  return window.HypeRecap ? HypeRecap.sample(username) : null;
+}
+
+function renderRecap() {
+  const canvas = document.getElementById("recap-canvas");
+  if (!canvas || !window.HypeRecap) return;
+  const data = recapPayload();
+  if (!data) return;
+  const sample = !!data.sample;
+
+  HypeRecap.render(canvas, data, recapOptions());
+
+  const pill = document.getElementById("recap-live-pill");
+  if (pill) {
+    pill.classList.toggle("off", sample);
+    pill.innerHTML = sample
+      ? '<span class="dot"></span>Preview'
+      : data.live
+        ? '<span class="dot"></span>Live session'
+        : '<span class="dot"></span>Last stream';
+  }
+
+  const sampleTag = document.getElementById("recap-sample");
+  if (sampleTag) sampleTag.hidden = !sample;
+
+  const label = document.getElementById("recap-session-label");
+  if (label) {
+    label.textContent = sample
+      ? "Sample data until your first stream"
+      : data.live
+        ? "In progress · updates live"
+        : "Finished · saved locally";
+  }
+
+  const metrics = document.getElementById("recap-metrics");
+  if (metrics && data.session) {
+    const session = data.session;
+    const items = [
+      ["Coins", recapNumber(session.coins)],
+      ["Live time", recapDuration(session.durationMs)],
+      ["Peak viewers", recapNumber(session.peakViewers)],
+      ["New followers", recapNumber(session.followers)],
+      ["Likes", recapNumber(session.likes)],
+      ["Shares", recapNumber(session.shares)]
+    ];
+    metrics.innerHTML = items.map(([key, value]) =>
+      '<div class="recap-metric"><span>' + key + '</span><b>' + value + '</b></div>'
+    ).join("");
+  }
+
+  const exportButton = document.getElementById("recap-export");
+  const downloadButton = document.getElementById("recap-download");
+  if (exportButton) exportButton.disabled = sample || recapSaving;
+  if (downloadButton) downloadButton.disabled = sample;
+
+  const note = document.getElementById("recap-export-note");
+  if (note) {
+    note.textContent = sample
+      ? "Preview only. Export unlocks after your first captured stream."
+      : "Save the card locally, then post it from your phone.";
+  }
+
+  const updated = document.getElementById("recap-updated");
+  if (updated) {
+    updated.textContent = sample
+      ? "Sample"
+      : new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+}
+
+function renderHomeRecap(data) {
+  const card = document.getElementById("home-recap");
+  if (!card) return;
+  if (!featureEnabled("recap") || !data || !data.available || !data.session) {
+    card.hidden = true;
+    return;
+  }
+  const session = data.session;
+  card.hidden = false;
+  const summary = document.getElementById("home-recap-summary");
+  if (summary) {
+    summary.textContent = (data.live ? "Live now · " : "")
+      + recapNumber(session.coins) + " coins · "
+      + recapDuration(session.durationMs) + " · "
+      + recapNumber(session.peakViewers) + " peak";
+  }
+}
+
+async function refreshHomeRecap() {
+  try {
+    const response = await fetch("/api/recap", { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    renderHomeRecap(await response.json());
+  } catch (error) {
+    renderHomeRecap(null);
+  }
+}
+
+async function refreshRecap() {
+  if (!featureEnabled("recap") || recapLoading) return;
+  recapLoading = true;
+  try {
+    const response = await fetch("/api/recap", { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const data = await response.json();
+    if (data && data.username) recapUsername = data.username;
+    recapState = data && data.available ? data : null;
+    renderHomeRecap(data);
+    renderRecap();
+  } catch (error) {
+    renderRecap();
+    const note = document.getElementById("recap-export-note");
+    if (note && !recapState) {
+      note.textContent = "Start Hype from the installed app to capture a stream.";
+    }
+  } finally {
+    recapLoading = false;
+  }
+}
+
+async function saveRecapPng() {
+  if (!recapState || recapSaving) return;
+  const canvas = document.getElementById("recap-canvas");
+  if (!canvas || !window.HypeRecap) return;
+  recapSaving = true;
+  renderRecap();
+  try {
+    await HypeRecap.fontsReady();
+    const blob = await HypeRecap.toBlob(canvas);
+    if (!blob) throw new Error("Could not encode the PNG");
+    const response = await fetch("/api/recap/export", {
+      method: "POST",
+      headers: { "Content-Type": "image/png" },
+      body: blob
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Export failed");
+    const saved = document.getElementById("recap-saved");
+    if (saved) saved.textContent = "Saved · " + (data.file || "recaps/");
+    toast("Recap PNG saved to recaps/");
+  } catch (error) {
+    toast("Could not save the recap: " + error.message);
+  } finally {
+    recapSaving = false;
+    renderRecap();
+  }
+}
+
+function downloadRecapPng() {
+  if (!recapState) return;
+  const canvas = document.getElementById("recap-canvas");
+  if (!canvas || !window.HypeRecap) return;
+  HypeRecap.toBlob(canvas).then(blob => {
+    if (!blob) {
+      toast("Could not encode the PNG");
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "hype-recap-" + new Date().toISOString().slice(0, 10) + ".png";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  });
+}
+
+document.getElementById("recap-export")?.addEventListener("click", saveRecapPng);
+document.getElementById("recap-download")?.addEventListener("click", downloadRecapPng);
+document.getElementById("recap-refresh")?.addEventListener("click", refreshRecap);
+["recap-hide-names", "recap-hide-totals"].forEach(id => {
+  document.getElementById(id)?.addEventListener("change", renderRecap);
+});
+
+if (window.HypeRecap) {
+  HypeRecap.fontsReady().then(renderRecap);
+}
+
+setInterval(() => {
+  const screen = document.getElementById("screen-recap");
+  if (screen && screen.classList.contains("active") && !document.hidden) refreshRecap();
+}, 15000);
 
 // ---------- Start on the screen named in the address ----------
 showScreen(location.hash.slice(1), false);
