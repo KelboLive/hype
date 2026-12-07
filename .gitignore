@@ -54,9 +54,5 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Local design review artifacts
-/recap-concepts/
-
-
 # Local recap captures
 /spike-rust/recaps/
