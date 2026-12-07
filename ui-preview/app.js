@@ -20,6 +20,13 @@ function showScreen(id, updateHash = true) {
   if (target === "flow") setTimeout(renderFlowState, 0);
   if (target === "moments") setTimeout(refreshMomentState, 0);
   if (target === "recap") setTimeout(refreshRecap, 0);
+  if (target !== "recap") {
+    const shareModal = document.getElementById("recap-share-modal");
+    if (shareModal && !shareModal.hidden) {
+      shareModal.hidden = true;
+      clearRecapShareTimer();
+    }
+  }
   if (target !== "flow" && typeof closeCueEditor === "function") closeCueEditor();
   if (target !== "moments") {
     if (typeof closeMomentEditor === "function") closeMomentEditor();
@@ -5262,6 +5269,9 @@ let recapState = null;
 let recapUsername = "";
 let recapLoading = false;
 let recapSaving = false;
+let recapRecording = false;
+let recapReelSignature = "";
+let recapShareTimer = null;
 
 function recapNumber(value) {
   return window.HypeRecap ? HypeRecap.formatNumber(value) : String(value || 0);
@@ -5282,6 +5292,21 @@ function recapPayload() {
   if (recapState) return recapState;
   const username = recapUsername || liveStatus?.username || "yourhandle";
   return window.HypeRecap ? HypeRecap.sample(username) : null;
+}
+
+function recapSignature(data) {
+  const payload = data || recapState;
+  if (!payload) return "";
+  return JSON.stringify({
+    username: payload.username,
+    session: payload.session,
+    options: recapOptions()
+  });
+}
+
+function setRecapProgress(text) {
+  const element = document.getElementById("recap-export-progress");
+  if (element) element.textContent = text || "";
 }
 
 function renderRecap() {
@@ -5333,8 +5358,13 @@ function renderRecap() {
 
   const exportButton = document.getElementById("recap-export");
   const downloadButton = document.getElementById("recap-download");
-  if (exportButton) exportButton.disabled = sample || recapSaving;
-  if (downloadButton) downloadButton.disabled = sample;
+  const reelButton = document.getElementById("recap-reel");
+  const shareButton = document.getElementById("recap-share");
+  const busy = recapSaving || recapRecording;
+  if (exportButton) exportButton.disabled = sample || busy;
+  if (reelButton) reelButton.disabled = sample || busy;
+  if (shareButton) shareButton.disabled = sample || busy;
+  if (downloadButton) downloadButton.disabled = sample || busy;
 
   const note = document.getElementById("recap-export-note");
   if (note) {
@@ -5401,30 +5431,80 @@ async function refreshRecap() {
   }
 }
 
-async function saveRecapPng() {
-  if (!recapState || recapSaving) return;
+async function exportRecapPng(silent) {
+  if (!recapState) throw new Error("No stream captured yet");
   const canvas = document.getElementById("recap-canvas");
-  if (!canvas || !window.HypeRecap) return;
-  recapSaving = true;
-  renderRecap();
-  try {
-    await HypeRecap.fontsReady();
-    const blob = await HypeRecap.toBlob(canvas);
-    if (!blob) throw new Error("Could not encode the PNG");
-    const response = await fetch("/api/recap/export", {
-      method: "POST",
-      headers: { "Content-Type": "image/png" },
-      body: blob
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "Export failed");
+  if (!canvas || !window.HypeRecap) throw new Error("The recap renderer is not ready");
+  await HypeRecap.fontsReady();
+  const blob = await HypeRecap.toBlob(canvas);
+  if (!blob) throw new Error("Could not encode the PNG");
+  const response = await fetch("/api/recap/export", {
+    method: "POST",
+    headers: { "Content-Type": "image/png" },
+    body: blob
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Export failed");
+  if (!silent) {
     const saved = document.getElementById("recap-saved");
     if (saved) saved.textContent = "Saved · " + (data.file || "recaps/");
     toast("Recap PNG saved to recaps/");
+  }
+  return data;
+}
+
+async function saveRecapPng() {
+  if (!recapState || recapSaving || recapRecording) return;
+  recapSaving = true;
+  renderRecap();
+  setRecapProgress("Saving PNG…");
+  try {
+    await exportRecapPng(false);
   } catch (error) {
     toast("Could not save the recap: " + error.message);
   } finally {
     recapSaving = false;
+    setRecapProgress("");
+    renderRecap();
+  }
+}
+
+async function saveRecapReel(silent) {
+  if (!recapState || recapRecording) return null;
+  const canvas = document.getElementById("recap-canvas");
+  if (!canvas || !window.HypeRecap) return null;
+  const data = recapState;
+  const signature = recapSignature(data);
+  recapRecording = true;
+  renderRecap();
+  setRecapProgress("Rendering reel… 0%");
+  try {
+    await HypeRecap.fontsReady();
+    const reel = await HypeRecap.recordReel(canvas, data, recapOptions(), progress => {
+      setRecapProgress("Rendering reel… " + Math.round(progress * 100) + "%");
+    });
+    setRecapProgress("Saving reel…");
+    const response = await fetch("/api/recap/export/reel", {
+      method: "POST",
+      headers: { "Content-Type": reel.mime },
+      body: reel.blob
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || "Could not save the reel");
+    recapReelSignature = signature;
+    if (!silent) {
+      const saved = document.getElementById("recap-saved");
+      if (saved) saved.textContent = "Reel saved · " + (payload.file || "recaps/");
+      toast(reel.mime === "video/mp4" ? "Recap reel saved as MP4" : "Recap reel saved as WebM");
+    }
+    return payload;
+  } catch (error) {
+    if (!silent) toast("Could not save the reel: " + error.message);
+    throw error;
+  } finally {
+    recapRecording = false;
+    setRecapProgress("");
+    if (window.HypeRecap) HypeRecap.render(canvas, data, recapOptions());
     renderRecap();
   }
 }
@@ -5449,9 +5529,118 @@ function downloadRecapPng() {
   });
 }
 
+function clearRecapShareTimer() {
+  if (recapShareTimer) {
+    clearInterval(recapShareTimer);
+    recapShareTimer = null;
+  }
+}
+
+function openRecapShare(data) {
+  const modal = document.getElementById("recap-share-modal");
+  if (!modal) return;
+  const qr = document.getElementById("recap-share-qr");
+  if (qr) qr.innerHTML = data.qrSvg || "";
+  const url = document.getElementById("recap-share-url");
+  if (url) url.value = data.url || "";
+  const sub = document.getElementById("recap-share-sub");
+  if (sub) {
+    sub.textContent = data.hasVideo
+      ? "Scan to save the image card or the reel."
+      : "Scan to save the image card.";
+  }
+  modal.hidden = false;
+
+  clearRecapShareTimer();
+  const expires = Number(data.expiresAt) || Date.now() + 10 * 60 * 1000;
+  const tick = () => {
+    const element = document.getElementById("recap-share-expiry");
+    if (!element) return;
+    const left = Math.max(0, expires - Date.now());
+    if (left <= 0) {
+      element.textContent = "Link expired.";
+      return;
+    }
+    const minutes = Math.floor(left / 60000);
+    const seconds = Math.floor((left % 60000) / 1000);
+    element.textContent = "Expires in " + minutes + ":" + String(seconds).padStart(2, "0");
+  };
+  tick();
+  recapShareTimer = setInterval(tick, 1000);
+}
+
+async function stopRecapShare(closeModal) {
+  clearRecapShareTimer();
+  await fetch("/api/recap/share/stop", { method: "POST" }).catch(() => {});
+  const qr = document.getElementById("recap-share-qr");
+  if (qr) qr.innerHTML = "";
+  if (closeModal) {
+    const modal = document.getElementById("recap-share-modal");
+    if (modal) modal.hidden = true;
+  }
+}
+
+async function shareRecapToPhone() {
+  if (!recapState || recapSaving || recapRecording) return;
+  recapSaving = true;
+  renderRecap();
+  try {
+    setRecapProgress("Preparing the card…");
+    await exportRecapPng(true);
+    if (recapReelSignature !== recapSignature(recapState)) {
+      setRecapProgress("Rendering the reel…");
+      try {
+        await saveRecapReel(true);
+      } catch (error) {
+        // The PNG card is still shareable if the reel fails.
+      }
+    }
+    setRecapProgress("Opening the phone link…");
+    const includeVideo = recapReelSignature === recapSignature(recapState);
+    const response = await fetch("/api/recap/share", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ video: includeVideo })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Could not start sharing");
+    openRecapShare(data);
+  } catch (error) {
+    toast("Could not share the recap: " + error.message);
+  } finally {
+    recapSaving = false;
+    setRecapProgress("");
+    renderRecap();
+  }
+}
+
 document.getElementById("recap-export")?.addEventListener("click", saveRecapPng);
+document.getElementById("recap-reel")?.addEventListener("click", () => saveRecapReel(false));
+document.getElementById("recap-share")?.addEventListener("click", shareRecapToPhone);
 document.getElementById("recap-download")?.addEventListener("click", downloadRecapPng);
 document.getElementById("recap-refresh")?.addEventListener("click", refreshRecap);
+document.getElementById("home-recap-open")?.addEventListener("click", () => showScreen("recap"));
+document.getElementById("recap-share-close")?.addEventListener("click", () => stopRecapShare(true));
+document.getElementById("recap-share-stop")?.addEventListener("click", () => {
+  stopRecapShare(true);
+  toast("Sharing stopped");
+});
+document.getElementById("recap-share-copy")?.addEventListener("click", async () => {
+  const input = document.getElementById("recap-share-url");
+  if (!input) return;
+  try {
+    await navigator.clipboard.writeText(input.value);
+    toast("Share link copied");
+  } catch (error) {
+    input.select();
+    document.execCommand("copy");
+    toast("Share link copied");
+  }
+});
+const recapShareOverlay = document.getElementById("recap-share-modal");
+recapShareOverlay?.addEventListener("click", event => {
+  if (event.target === recapShareOverlay) stopRecapShare(true);
+});
 ["recap-hide-names", "recap-hide-totals"].forEach(id => {
   document.getElementById(id)?.addEventListener("change", renderRecap);
 });

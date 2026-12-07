@@ -1601,6 +1601,25 @@ struct ClientHandle {
     moment: bool,
 }
 
+struct ShareSession {
+    token: String,
+    handle: tokio::task::AbortHandle,
+}
+
+#[derive(Clone)]
+struct ShareCtx {
+    token: String,
+    expires_at: i64,
+    png: PathBuf,
+    video: Option<PathBuf>,
+}
+
+#[derive(Deserialize)]
+struct ShareRequest {
+    #[serde(default = "default_true")]
+    video: bool,
+}
+
 struct AppState {
     username: String,
     ui_root: PathBuf,
@@ -1629,6 +1648,9 @@ struct AppState {
     recaps_dir: PathBuf,
     session: Mutex<SessionRecap>,
     last_recap: Mutex<Option<Value>>,
+    last_export_png: Mutex<Option<PathBuf>>,
+    last_export_video: Mutex<Option<PathBuf>>,
+    share: Mutex<Option<ShareSession>>,
     tts_lock: Mutex<()>,
     cooldowns: Mutex<HashMap<String, Instant>>,
     followers: Mutex<HashSet<String>>,
@@ -1708,6 +1730,9 @@ impl AppState {
             recaps_dir: config.recaps_dir.clone(),
             session: Mutex::new(SessionRecap::default()),
             last_recap: Mutex::new(last_recap),
+            last_export_png: Mutex::new(None),
+            last_export_video: Mutex::new(None),
+            share: Mutex::new(None),
             tts_lock: Mutex::new(()),
             cooldowns: Mutex::new(HashMap::new()),
             followers: Mutex::new(HashSet::new()),
@@ -1829,10 +1854,19 @@ impl AppState {
         }
     }
 
+    fn clear_recap_outputs(&self) {
+        *self.last_export_png.lock().unwrap() = None;
+        *self.last_export_video.lock().unwrap() = None;
+        if let Some(session) = self.share.lock().unwrap().take() {
+            session.handle.abort();
+        }
+    }
+
     fn begin_session(&self, now: i64) {
         let mut session = self.session.lock().unwrap();
         if session.started_at.is_none() {
             *session = SessionRecap::new(now);
+            self.clear_recap_outputs();
             return;
         }
         if let Some(ended) = session.ended_at {
@@ -1841,6 +1875,7 @@ impl AppState {
                 return;
             }
             *session = SessionRecap::new(now);
+            self.clear_recap_outputs();
         }
     }
 
@@ -1974,7 +2009,13 @@ impl AppState {
         }
         let text = serde_json::to_string_pretty(&flags)?;
         std::fs::write(&self.features_path, text)?;
+        let recap_enabled = flags.recap;
         *self.features.lock().unwrap() = flags;
+        if !recap_enabled
+            && let Some(session) = self.share.lock().unwrap().take()
+        {
+            session.handle.abort();
+        }
         Ok(())
     }
 
@@ -3724,6 +3765,7 @@ async fn api_recap_export(State(state): State<Arc<AppState>>, body: Bytes) -> Re
         )
             .into_response();
     }
+    *state.last_export_png.lock().unwrap() = Some(path.clone());
 
     Json(json!({
         "ok": true,
@@ -3731,6 +3773,380 @@ async fn api_recap_export(State(state): State<Arc<AppState>>, body: Bytes) -> Re
         "path": path.display().to_string()
     }))
     .into_response()
+}
+
+const RECAP_VIDEO_MAX_BYTES: usize = 48 * 1024 * 1024;
+const RECAP_SHARE_TTL_MS: i64 = 10 * 60 * 1000;
+
+fn lan_ip() -> Option<std::net::IpAddr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("8.8.8.8:80").ok()?;
+    Some(socket.local_addr().ok()?.ip())
+}
+
+fn stop_share(state: &Arc<AppState>) {
+    if let Some(session) = state.share.lock().unwrap().take() {
+        session.handle.abort();
+    }
+}
+
+fn share_expired(expires_at: i64) -> bool {
+    now_ms() > expires_at
+}
+
+fn video_extension(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "webm" => "webm",
+        _ => "mp4",
+    }
+}
+
+fn qr_svg(code: &qrcodegen::QrCode, border: i32) -> String {
+    let size = code.size();
+    let total = size + border * 2;
+    let mut svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {total}" shape-rendering="crispEdges"><rect width="{total}" height="{total}" fill="#ffffff"/>"##
+    );
+    for y in 0..size {
+        for x in 0..size {
+            if code.get_module(x, y) {
+                svg.push_str(&format!(
+                    r##"<rect x="{}" y="{}" width="1" height="1" fill="#070714"/>"##,
+                    x + border,
+                    y + border
+                ));
+            }
+        }
+    }
+    svg.push_str("</svg>");
+    svg
+}
+
+fn share_page_html(ctx: &ShareCtx) -> String {
+    let base = format!("/r/{}", ctx.token);
+    let video = match &ctx.video {
+        Some(path) => {
+            let ext = video_extension(path);
+            format!(
+                r#"<section class="video"><video src="{base}/reel.{ext}" poster="{base}/card.png" controls playsinline preload="metadata"></video><a class="btn ghost" href="{base}/reel.{ext}?download=1" download="hype-recap.{ext}">Save video</a><p class="hint">If your phone opens the video, use its share button and choose <b>Save Video</b>.</p></section>"#
+            )
+        }
+        None => String::new(),
+    };
+    format!(
+        r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Hype recap</title>
+<style>
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; padding: 30px 18px 44px; background: #070714; color: #f8f5ff; font-family: "Segoe UI", system-ui, sans-serif; }}
+  .wrap {{ max-width: 430px; margin: 0 auto; }}
+  .eyebrow {{ font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: #67e8f9; font-weight: 700; }}
+  h1 {{ margin: 10px 0 6px; font-size: 30px; line-height: 1.05; letter-spacing: -.03em; }}
+  p {{ margin: 0; color: rgba(248,245,255,.56); font-size: 13px; line-height: 1.6; }}
+  img {{ display: block; width: 100%; height: auto; margin: 22px 0 14px; border-radius: 20px; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 30px 80px -40px #000; }}
+  .btn {{ display: block; text-align: center; text-decoration: none; margin-top: 10px; padding: 14px 16px; border-radius: 12px; background: #5eead4; color: #06121a; font-size: 13px; font-weight: 700; letter-spacing: .04em; }}
+  .btn.ghost {{ background: transparent; color: #f8f5ff; border: 1px solid rgba(255,255,255,.2); }}
+  .hint {{ margin-top: 12px; font-size: 11.5px; color: rgba(248,245,255,.4); }}
+  .video {{ margin-top: 24px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,.1); }}
+  video {{ display: block; width: 100%; aspect-ratio: 9 / 16; border-radius: 16px; background: #000; object-fit: cover; }}
+  .foot {{ margin-top: 26px; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: rgba(248,245,255,.3); }}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">Hype · Stream recap</div>
+  <h1>Your recap is ready.</h1>
+  <p>Long-press the card and choose <b>Save to Photos</b>, or use the button below.</p>
+  <img src="{base}/card.png" alt="Hype recap card">
+  <a class="btn" href="{base}/card.png?download=1" download="hype-recap.png">Save image</a>
+  {video}
+  <p class="foot">Same Wi-Fi only · link expires in 10 minutes</p>
+</div>
+</body>
+</html>"#
+    )
+}
+
+async fn share_page(
+    State(ctx): State<ShareCtx>,
+    AxPath(token): AxPath<String>,
+) -> Response {
+    if token != ctx.token {
+        return (StatusCode::NOT_FOUND, "Not found").into_response();
+    }
+    if share_expired(ctx.expires_at) {
+        return (StatusCode::GONE, "This recap link has expired").into_response();
+    }
+    (
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        share_page_html(&ctx),
+    )
+        .into_response()
+}
+
+async fn share_file(
+    State(ctx): State<ShareCtx>,
+    AxPath((token, file)): AxPath<(String, String)>,
+    uri: Uri,
+) -> Response {
+    if token != ctx.token {
+        return (StatusCode::NOT_FOUND, "Not found").into_response();
+    }
+    if share_expired(ctx.expires_at) {
+        return (StatusCode::GONE, "This recap link has expired").into_response();
+    }
+
+    let (path, mime, name) = match file.as_str() {
+        "card.png" => (ctx.png.clone(), "image/png", "hype-recap.png".to_string()),
+        "reel.mp4" => match &ctx.video {
+            Some(path) if video_extension(path) == "mp4" => {
+                (path.clone(), "video/mp4", "hype-recap.mp4".to_string())
+            }
+            _ => return (StatusCode::NOT_FOUND, "Not found").into_response(),
+        },
+        "reel.webm" => match &ctx.video {
+            Some(path) if video_extension(path) == "webm" => {
+                (path.clone(), "video/webm", "hype-recap.webm".to_string())
+            }
+            _ => return (StatusCode::NOT_FOUND, "Not found").into_response(),
+        },
+        _ => return (StatusCode::NOT_FOUND, "Not found").into_response(),
+    };
+
+    let bytes = match tokio::fs::read(&path).await {
+        Ok(bytes) => bytes,
+        Err(_) => return (StatusCode::NOT_FOUND, "Not found").into_response(),
+    };
+    let download = uri
+        .query()
+        .map(|query| query.split('&').any(|part| part == "download=1"))
+        .unwrap_or(false);
+    let disposition = if download {
+        format!("attachment; filename=\"{name}\"")
+    } else {
+        format!("inline; filename=\"{name}\"")
+    };
+    let disposition = HeaderValue::from_str(&disposition)
+        .unwrap_or_else(|_| HeaderValue::from_static("inline"));
+    (
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static(mime)),
+            (header::CONTENT_DISPOSITION, disposition),
+            (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
+async fn api_recap_export_reel(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
+    if !state.features.lock().unwrap().recap {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({ "error": "Recap is turned off" })),
+        )
+            .into_response();
+    }
+    let is_mp4 = body.len() >= 8 && &body[4..8] == b"ftyp";
+    let is_webm = body.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]);
+    if !is_mp4 && !is_webm {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Expected an MP4 or WebM video" })),
+        )
+            .into_response();
+    }
+    if body.len() > RECAP_VIDEO_MAX_BYTES {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(json!({ "error": "Video is too large" })),
+        )
+            .into_response();
+    }
+
+    let dir = state.recaps_dir.clone();
+    if let Err(error) = tokio::fs::create_dir_all(&dir).await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("{error}") })),
+        )
+            .into_response();
+    }
+    let ext = if is_mp4 { "mp4" } else { "webm" };
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let file = format!("recap-{stamp}.{ext}");
+    let path = dir.join(&file);
+    if let Err(error) = tokio::fs::write(&path, &body).await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("{error}") })),
+        )
+            .into_response();
+    }
+    *state.last_export_video.lock().unwrap() = Some(path.clone());
+
+    Json(json!({
+        "ok": true,
+        "file": file,
+        "path": path.display().to_string(),
+        "mime": if is_mp4 { "video/mp4" } else { "video/webm" }
+    }))
+    .into_response()
+}
+
+async fn api_recap_share(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<ShareRequest>,
+) -> Response {
+    if !state.features.lock().unwrap().recap {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({ "error": "Recap is turned off" })),
+        )
+            .into_response();
+    }
+
+    let png = match state.last_export_png.lock().unwrap().clone() {
+        Some(path) if path.exists() => path,
+        _ => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "Export the PNG card first" })),
+            )
+                .into_response();
+        }
+    };
+    let video = if request.video {
+        state
+            .last_export_video
+            .lock()
+            .unwrap()
+            .clone()
+            .filter(|path| path.exists())
+    } else {
+        None
+    };
+    let has_video = video.is_some();
+
+    stop_share(&state);
+
+    let listener = match std::net::TcpListener::bind(("0.0.0.0", 0)) {
+        Ok(listener) => listener,
+        Err(error) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": format!("Could not open the share port: {error}") })),
+            )
+                .into_response();
+        }
+    };
+    if let Err(error) = listener.set_nonblocking(true) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("{error}") })),
+        )
+            .into_response();
+    }
+    let port = match listener.local_addr() {
+        Ok(address) => address.port(),
+        Err(error) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": format!("{error}") })),
+            )
+                .into_response();
+        }
+    };
+
+    let ip = lan_ip()
+        .filter(|ip| ip.is_ipv4())
+        .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let url = format!("http://{ip}:{port}/r/{token}");
+    let qr_svg = match qrcodegen::QrCode::encode_text(&url, qrcodegen::QrCodeEcc::Medium) {
+        Ok(code) => qr_svg(&code, 4),
+        Err(error) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": format!("Could not build the QR code: {error}") })),
+            )
+                .into_response();
+        }
+    };
+
+    let expires_at = now_ms() + RECAP_SHARE_TTL_MS;
+    let ctx = ShareCtx {
+        token: token.clone(),
+        expires_at,
+        png,
+        video,
+    };
+    let app = Router::new()
+        .route("/r/{token}", get(share_page))
+        .route("/r/{token}/{file}", get(share_file))
+        .with_state(ctx);
+    let listener = match tokio::net::TcpListener::from_std(listener) {
+        Ok(listener) => listener,
+        Err(error) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": format!("{error}") })),
+            )
+                .into_response();
+        }
+    };
+    let handle = tokio::spawn(async move {
+        if let Err(error) = axum::serve(listener, app).await {
+            eprintln!("[share] {error}");
+        }
+    });
+    let abort = handle.abort_handle();
+    *state.share.lock().unwrap() = Some(ShareSession {
+        token: token.clone(),
+        handle: abort,
+    });
+
+    let state_for_expiry = state.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(RECAP_SHARE_TTL_MS as u64)).await;
+        let mut share = state_for_expiry.share.lock().unwrap();
+        if share
+            .as_ref()
+            .map(|session| session.token == token)
+            .unwrap_or(false)
+            && let Some(session) = share.take()
+        {
+            session.handle.abort();
+        }
+    });
+
+    Json(json!({
+        "ok": true,
+        "url": url,
+        "qrSvg": qr_svg,
+        "expiresAt": expires_at,
+        "hasVideo": has_video
+    }))
+    .into_response()
+}
+
+async fn api_recap_share_stop(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    stop_share(&state);
+    Json(json!({ "ok": true }))
 }
 
 const SOUND_MAX_BYTES: usize = 32 * 1024 * 1024;
@@ -4994,6 +5410,9 @@ pub async fn run(config: Config, listener: std::net::TcpListener) -> anyhow::Res
         .route("/api/status", get(api_status))
         .route("/api/recap", get(api_recap))
         .route("/api/recap/export", post(api_recap_export))
+        .route("/api/recap/export/reel", post(api_recap_export_reel))
+        .route("/api/recap/share", post(api_recap_share))
+        .route("/api/recap/share/stop", post(api_recap_share_stop))
         .route("/api/rules", get(api_rules).put(api_rules_put))
         .route("/api/rules/test", post(api_rules_test))
         .route("/api/rules/simulate", post(api_rules_simulate))

@@ -24,7 +24,7 @@ The installer is currently unsigned, so Windows SmartScreen may show a warning o
 - **Alert rules** — pick an event, add filters, then stack actions: show alert, play sound, speak text, wait. The gift trigger has a searchable catalog of 960+ gifts by name, ID and coin value, with runtime TikTok CDN thumbnails. Rules are persisted and run in the Rust engine.
 - **Flow** — a local run of show. Cues fire at stream start, after N minutes, every N minutes, at a clock time, at stream end, or manually. Each cue reuses the same alert, sound, TTS and wait actions. The next cue and countdown can be shown in the overlay.
 - **Moments** — full-screen clips for gift combos, follows, shares and likes. Use your own MP4/WebM/GIF/PNG/WebP clips or the five free built-in animations. One `moments.html` source handles every pack, with per-pack and per-level switches.
-- **Recap** — a designed 1080 × 1920 end-of-stream card. Session coins, live time, peak viewers, new followers, three moments and the top three gifters, saved locally as a PNG. The Neon Glass card follows the live session and settles when you go offline.
+- **Recap** — a designed 1080 × 1920 end-of-stream card. Session coins, live time, peak viewers, new followers, three moments and the top three gifters, saved locally as a PNG. A 9-second H.264 reel adds the count-up and reveals, and a one-time QR link sends both to your phone over the local network.
 - **Per-gift popups** — choose a specific gift, then give that rule its own sound and custom popup image. Custom images persist with the rule.
 - **Live gift art** — the overlay uses the gift image URL from the live event at runtime; no TikTok artwork is bundled or redistributed.
 - **Live overlays** — combined overlay plus per-widget browser sources for chat, gifts, goals, top gifter, top liker and viewer count. Viewer profile pictures are loaded from the live event payload, with an initial-based fallback.
@@ -188,13 +188,13 @@ Keep that key secret and back it up. If it is lost, already-installed copies can
 Publish a release:
 
 ```powershell
-gh release create v1.2.3 `
-  target/release/bundle/nsis/Hype_1.2.3_x64-setup.exe `
-  target/release/bundle/nsis/Hype_1.2.3_x64-setup.exe.sig `
-  --title "Hype 1.2.3" --notes "What changed"
+gh release create v1.3.0 `
+  target/release/bundle/nsis/Hype_1.3.0_x64-setup.exe `
+  target/release/bundle/nsis/Hype_1.3.0_x64-setup.exe.sig `
+  --title "Hype 1.3.0" --notes "What changed"
 
 .\publish-update.ps1 -Notes "What changed" `
-  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v1.2.3
+  -RemoteBaseUrl https://github.com/KelboLive/hype/releases/download/v1.3.0
 ```
 
 Commit `latest.json`. The app reads:
@@ -212,7 +212,7 @@ https://raw.githubusercontent.com/KelboLive/hype/main/latest.json
 - Gift images in `ui-preview/gifts/` are original placeholders.
 - **GoXLR ducking and fader automation** need GoXLR Utility and are not part of V1.
 - **Moments use local clips.** Fan Club / Super Fan triggers are not exposed by the read-only stream yet, and remote clip URLs are intentionally not supported.
-- **Recap exports the PNG card in this build.** The animated MP4 reel and the QR phone handoff are the next step.
+- **Recap exports the PNG card and a 9-second MP4 reel.** The phone handoff is a temporary LAN link with a one-time token and a 10-minute expiry; both devices must be on the same Wi-Fi.
 - `piratetok-live-rs` is pinned to 0.5.0; TikTok protocol changes can break any reverse-engineered client.
 
 ## Third-party

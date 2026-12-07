@@ -700,12 +700,15 @@
             </div>
             <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:2px">
               <button class="btn btn-primary" id="recap-export" type="button"><svg class="icon"><use href="#i-recap"/></svg>Save PNG</button>
+              <button class="btn" id="recap-reel" type="button"><svg class="icon"><use href="#i-play"/></svg>Save reel</button>
+              <button class="btn" id="recap-share" type="button"><svg class="icon"><use href="#i-link"/></svg>Send to phone</button>
               <button class="btn" id="recap-download" type="button">Download</button>
             </div>
             <div class="recap-options">
               <label class="check"><input type="checkbox" id="recap-hide-names"> Hide viewer names</label>
               <label class="check"><input type="checkbox" id="recap-hide-totals"> Hide totals</label>
             </div>
+            <p class="item-sub" id="recap-export-progress" style="margin:8px 0 0"></p>
             <p class="item-sub" id="recap-saved" style="margin:12px 0 0"></p>
           </div>
 
@@ -717,6 +720,34 @@
               <li>Your handle and the date, ready for a TikTok photo post.</li>
             </ul>
             <p class="item-sub" style="margin-top:10px">Names and totals can be hidden before you export.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="recap-share-overlay" id="recap-share-modal" hidden>
+        <div class="recap-share-dialog" role="dialog" aria-modal="true" aria-label="Send recap to phone">
+          <div class="rec-head">
+            <div>
+              <h2>Send to phone</h2>
+              <p class="muted" style="margin:2px 0 0" id="recap-share-sub">Scan with your phone camera.</p>
+            </div>
+            <button class="icon-btn" id="recap-share-close" type="button" aria-label="Close">×</button>
+          </div>
+          <div class="recap-share-body">
+            <div class="recap-qr" id="recap-share-qr"></div>
+            <div class="recap-share-info">
+              <p class="muted" style="margin:0">Open the link on your phone. Both devices need to be on the same Wi-Fi.</p>
+              <input class="input" id="recap-share-url" readonly>
+              <div class="row" style="gap:8px;flex-wrap:wrap">
+                <button class="btn btn-primary" id="recap-share-copy" type="button">Copy link</button>
+                <button class="btn" id="recap-share-stop" type="button">Stop sharing</button>
+              </div>
+              <p class="item-sub" id="recap-share-expiry"></p>
+            </div>
+          </div>
+          <div class="recap-share-foot">
+            <span>Same Wi-Fi · Windows may ask once</span>
+            <span>Expires after 10 minutes</span>
           </div>
         </div>
       </div>
@@ -1107,6 +1138,7 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script src="sounds/library.js"></script>
+<script src="mp4-muxer.js"></script>
 <script src="recap-card.js"></script>
 <script src="app.js"></script>
 </body>

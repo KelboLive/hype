@@ -9,9 +9,13 @@ Hype is MIT-licensed. These components keep their own licenses.
 
 ## Framework
 
-- **Tauri 2** — MIT or Apache-2.0
+- **Tauri 2** - MIT or Apache-2.0
   https://tauri.app/
-- **Rust** crates listed in `src-tauri/Cargo.lock` and `spike-rust/Cargo.lock` — their respective licenses.
+- **Rust** crates listed in `src-tauri/Cargo.lock` and `spike-rust/Cargo.lock` - their respective licenses.
+- **qrcodegen 1.8** - MIT
+  https://github.com/nayuki/QR-Code-generator
+- **mp4-muxer 5.2.2** - MIT
+  https://github.com/Vanilagy/mp4-muxer
 
 ## Fonts
 

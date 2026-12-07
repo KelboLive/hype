@@ -132,6 +132,49 @@
     return MONTHS[date.getMonth()] + " " + pad2(date.getDate()) + " · " + date.getFullYear();
   }
 
+  const REEL_MS = 8600;
+
+  function easeOut(value) {
+    return 1 - Math.pow(1 - value, 3);
+  }
+
+  function phase(t, start, duration) {
+    return Math.max(0, Math.min(1, (t - start) / duration));
+  }
+
+  function reveal(t, start, duration, distance) {
+    const p = phase(t, start, duration);
+    const eased = easeOut(p);
+    return { alpha: p, dy: (1 - eased) * distance, progress: eased };
+  }
+
+  function sceneAt(t) {
+    return {
+      t: t,
+      top: reveal(t, 0.5, 0.6, -10),
+      heroLabel: reveal(t, 0.75, 0.55, 8),
+      heroTag: reveal(t, 0.8, 0.55, 8),
+      hero: reveal(t, 0.85, 0.9, 22),
+      heroSub: reveal(t, 1.25, 0.55, 10),
+      stats: function (index) { return reveal(t, 2.1 + index * 0.1, 0.6, 16); },
+      momentsPanel: reveal(t, 2.75, 0.5, 14),
+      momentRow: function (index) { return reveal(t, 2.85 + index * 0.09, 0.56, 16); },
+      giftersPanel: reveal(t, 3.85, 0.5, 14),
+      gifterRow: function (index) { return reveal(t, 3.95 + index * 0.09, 0.56, 16); },
+      closing: reveal(t, 5.05, 0.68, 14),
+      footer: reveal(t, 5.35, 0.56, 8)
+    };
+  }
+
+  function apply(ctx, state, draw) {
+    if (!state || state.alpha <= 0.001) return;
+    ctx.save();
+    ctx.globalAlpha *= state.alpha;
+    ctx.translate(0, state.dy);
+    draw();
+    ctx.restore();
+  }
+
   function getGrain() {
     if (grainCanvas) return grainCanvas;
     const canvas = document.createElement("canvas");
@@ -182,15 +225,17 @@
     ctx.globalAlpha = 1;
   }
 
-  function drawGhost(ctx) {
-    ctx.save();
-    ctx.font = fontString(800, 240, DISPLAY);
-    ctx.textAlign = "right";
-    ctx.textBaseline = "alphabetic";
-    ctx.strokeStyle = "rgba(255,255,255,.055)";
-    ctx.lineWidth = 1.6;
-    ctx.strokeText("RECAP", 1006, 300);
-    ctx.restore();
+  function drawGhost(ctx, scene) {
+    apply(ctx, scene ? scene.top : null, function () {
+      ctx.save();
+      ctx.font = fontString(800, 240, DISPLAY);
+      ctx.textAlign = "right";
+      ctx.textBaseline = "alphabetic";
+      ctx.strokeStyle = "rgba(255,255,255,.055)";
+      ctx.lineWidth = 1.6;
+      ctx.strokeText("RECAP", 1006, 300);
+      ctx.restore();
+    });
   }
 
   function drawMark(ctx) {
@@ -245,104 +290,119 @@
     ctx.restore();
   }
 
-  function drawHeader(ctx, username, date) {
-    drawMark(ctx);
-    drawText(ctx, "HYPE", 146, 120, {
-      size: 21,
-      weight: 700,
-      spacing: 3.2,
-      color: INK
-    });
-    drawText(ctx, "AFTER HOURS / RECAP", 540, 114, {
-      size: 11,
-      weight: 600,
-      spacing: 2.4,
-      color: TEAL,
-      align: "center"
-    });
-    drawText(ctx, date, 994, 113, {
-      size: 12,
-      weight: 500,
-      spacing: 1.2,
-      color: MUTED,
-      align: "right"
+  function drawHeader(ctx, username, date, scene) {
+    apply(ctx, scene ? scene.top : null, function () {
+      drawMark(ctx);
+      drawText(ctx, "HYPE", 146, 120, {
+        size: 21,
+        weight: 700,
+        spacing: 3.2,
+        color: INK
+      });
+      drawText(ctx, "AFTER HOURS / RECAP", 540, 114, {
+        size: 11,
+        weight: 600,
+        spacing: 2.4,
+        color: TEAL,
+        align: "center"
+      });
+      drawText(ctx, date, 994, 113, {
+        size: 12,
+        weight: 500,
+        spacing: 1.2,
+        color: MUTED,
+        align: "right"
+      });
     });
   }
 
-  function drawHero(ctx, payload, options) {
+  function drawHero(ctx, payload, options, scene) {
     const session = payload.session;
     const hideTotals = !!options.hideTotals;
     const usePeak = hideTotals || !(session.coins > 0);
     const heroNumber = usePeak ? session.peakViewers : session.coins;
     const heroLabel = usePeak ? "PEAK VIEWERS" : "COINS TONIGHT";
 
-    drawText(ctx, heroLabel, PAD, 308, {
-      size: 15,
-      weight: 700,
-      spacing: 3.4,
-      color: TEAL
+    apply(ctx, scene ? scene.heroLabel : null, function () {
+      drawText(ctx, heroLabel, PAD, 308, {
+        size: 15,
+        weight: 700,
+        spacing: 3.4,
+        color: TEAL
+      });
     });
 
-    ctx.save();
-    roundRect(ctx, 896, 280, 98, 34, 17);
-    ctx.strokeStyle = "rgba(255,255,255,.22)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    drawText(ctx, "FINAL", 945, 303, {
-      size: 10,
-      weight: 700,
-      spacing: 1.5,
-      color: SOFT,
-      align: "center"
+    apply(ctx, scene ? scene.heroTag : null, function () {
+      ctx.save();
+      roundRect(ctx, 896, 280, 98, 34, 17);
+      ctx.strokeStyle = "rgba(255,255,255,.22)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      drawText(ctx, "FINAL", 945, 303, {
+        size: 10,
+        weight: 700,
+        spacing: 1.5,
+        color: SOFT,
+        align: "center"
+      });
+      ctx.restore();
     });
-    ctx.restore();
 
-    const value = fmtNumber(heroNumber);
+    const finalValue = fmtNumber(heroNumber);
+    const progress = scene ? scene.hero.progress : 1;
+    const value = fmtNumber(Math.round(heroNumber * progress));
     let size = 252;
     ctx.save();
     ctx.font = fontString(700, size, DISPLAY);
     spacing(ctx, -8);
-    let width = ctx.measureText(value).width;
+    const width = ctx.measureText(finalValue).width;
     if (width > 860) {
       size = Math.max(150, Math.floor(size * (860 / width)));
       ctx.font = fontString(700, size, DISPLAY);
-      width = ctx.measureText(value).width;
     }
-
-    const gradient = ctx.createLinearGradient(PAD, 340, 1000, 630);
-    gradient.addColorStop(0, "#5eead4");
-    gradient.addColorStop(0.55, "#a78bfa");
-    gradient.addColorStop(1, "#fb7185");
-    ctx.fillStyle = gradient;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "alphabetic";
-    ctx.fillText(value, PAD, 566);
     ctx.restore();
 
-    const handle = "@" + (payload.username || "yourhandle");
-    const handleWidth = drawText(ctx, handle, PAD, 626, {
-      size: 18,
-      weight: 500,
-      spacing: 0.4,
-      color: MUTED
+    apply(ctx, scene ? scene.hero : null, function () {
+      ctx.save();
+      ctx.font = fontString(700, size, DISPLAY);
+      spacing(ctx, -8);
+      const gradient = ctx.createLinearGradient(PAD, 340, 1000, 630);
+      gradient.addColorStop(0, "#5eead4");
+      gradient.addColorStop(0.55, "#a78bfa");
+      gradient.addColorStop(1, "#fb7185");
+      ctx.fillStyle = gradient;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(value, PAD, 566);
+      ctx.restore();
     });
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(PAD + handleWidth + 15, 620, 3, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(248,245,255,.38)";
-    ctx.fill();
-    ctx.restore();
+    apply(ctx, scene ? scene.heroSub : null, function () {
+      const handle = "@" + (payload.username || "yourhandle");
+      const handleWidth = drawText(ctx, handle, PAD, 626, {
+        size: 18,
+        weight: 500,
+        spacing: 0.4,
+        color: MUTED
+      });
 
-    drawText(ctx, fmtDuration(session.durationMs), PAD + handleWidth + 27, 626, {
-      size: 18,
-      weight: 500,
-      spacing: 0.4,
-      color: MUTED
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(PAD + handleWidth + 15, 620, 3, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(248,245,255,.38)";
+      ctx.fill();
+      ctx.restore();
+
+      drawText(ctx, fmtDuration(session.durationMs), PAD + handleWidth + 27, 626, {
+        size: 18,
+        weight: 500,
+        spacing: 0.4,
+        color: MUTED
+      });
     });
   }
 
-  function drawStats(ctx, session) {
+  function drawStats(ctx, session, scene) {
     const stats = [
       { label: "LIVE TIME", value: fmtDuration(session.durationMs) },
       { label: "PEAK VIEWERS", value: fmtNumber(session.peakViewers) },
@@ -351,275 +411,477 @@
     const width = 292;
     const gap = 16;
     stats.forEach(function (stat, index) {
-      const x = PAD + index * (width + gap);
-      drawGlass(ctx, x, 700, width, 112, 18);
-      drawText(ctx, stat.label, x + 22, 738, {
+      const state = scene ? scene.stats(index) : null;
+      let value = stat.value;
+      if (index === 1) {
+        value = fmtNumber(Math.round(session.peakViewers * (state ? state.progress : 1)));
+      } else if (index === 2) {
+        value = fmtNumber(Math.round(session.followers * (state ? state.progress : 1)));
+      }
+      apply(ctx, state, function () {
+        const x = PAD + index * (width + gap);
+        drawGlass(ctx, x, 700, width, 112, 18);
+        drawText(ctx, stat.label, x + 22, 738, {
+          size: 11,
+          weight: 600,
+          spacing: 2,
+          color: MUTED
+        });
+        drawText(ctx, value, x + 22, 788, {
+          size: 42,
+          weight: 650,
+          family: DISPLAY,
+          spacing: -1,
+          color: INK
+        });
+      });
+    });
+  }
+
+  function drawMoments(ctx, session, hideNames, scene) {
+    const x = PAD;
+    const y = 872;
+    const width = 908;
+    const height = 300;
+    const moments = Array.isArray(session.moments) ? session.moments.slice(0, 3) : [];
+    const panel = scene ? scene.momentsPanel : null;
+
+    apply(ctx, panel, function () {
+      drawGlass(ctx, x, y, width, height, 24);
+
+      drawText(ctx, "TOP MOMENTS", x + 24, y + 36, {
         size: 11,
         weight: 600,
         spacing: 2,
         color: MUTED
       });
-      drawText(ctx, stat.value, x + 22, 788, {
-        size: 42,
-        weight: 650,
-        family: DISPLAY,
-        spacing: -1,
-        color: INK
+      drawText(ctx, String(moments.length).padStart(2, "0"), x + width - 24, y + 36, {
+        size: 10,
+        weight: 600,
+        spacing: 1.6,
+        color: MUTED,
+        align: "right"
       });
-    });
-  }
 
-  function drawMoments(ctx, session, hideNames) {
-    const x = PAD;
-    const y = 872;
-    const width = 908;
-    const height = 300;
-    drawGlass(ctx, x, y, width, height, 24);
-
-    drawText(ctx, "TOP MOMENTS", x + 24, y + 36, {
-      size: 11,
-      weight: 600,
-      spacing: 2,
-      color: MUTED
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x + 24, y + 52);
+      ctx.lineTo(x + width - 24, y + 52);
+      ctx.strokeStyle = "rgba(255,255,255,.09)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
     });
-    const moments = Array.isArray(session.moments) ? session.moments.slice(0, 3) : [];
-    drawText(ctx, String(moments.length).padStart(2, "0"), x + width - 24, y + 36, {
-      size: 10,
-      weight: 600,
-      spacing: 1.6,
-      color: MUTED,
-      align: "right"
-    });
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(x + 24, y + 52);
-    ctx.lineTo(x + width - 24, y + 52);
-    ctx.strokeStyle = "rgba(255,255,255,.09)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.restore();
 
     if (!moments.length) {
-      drawIcon(ctx, "like", 540, 978, 30, VIOLET);
-      drawText(ctx, "A QUIET ONE.", 540, 1046, {
-        size: 34,
-        weight: 650,
-        family: DISPLAY,
-        spacing: -1,
-        color: INK,
-        align: "center"
-      });
-      drawText(ctx, "No gifts tonight. Just good company.", 540, 1082, {
-        size: 14,
-        weight: 500,
-        color: MUTED,
-        align: "center"
+      apply(ctx, panel, function () {
+        drawIcon(ctx, "like", 540, 978, 30, VIOLET);
+        drawText(ctx, "A QUIET ONE.", 540, 1046, {
+          size: 34,
+          weight: 650,
+          family: DISPLAY,
+          spacing: -1,
+          color: INK,
+          align: "center"
+        });
+        drawText(ctx, "No gifts tonight. Just good company.", 540, 1082, {
+          size: 14,
+          weight: 500,
+          color: MUTED,
+          align: "center"
+        });
       });
       return;
     }
 
     moments.forEach(function (moment, index) {
-      const rowY = y + 52 + index * 82;
-      drawText(ctx, fmtClock(moment.at), x + 24, rowY + 50, {
-        size: 18,
-        weight: 600,
-        spacing: 0.6,
-        color: TEAL
-      });
-      drawIcon(ctx, moment.kind, x + 130, rowY + 41, 26, VIOLET);
-      drawText(ctx, moment.title, x + 176, rowY + 38, {
-        size: 28,
-        weight: 650,
-        family: DISPLAY,
-        spacing: -0.6,
-        color: INK,
-        maxWidth: 560
-      });
-      drawText(ctx, String(moment.sub || "").toUpperCase(), x + 176, rowY + 59, {
-        size: 10.5,
-        weight: 500,
-        spacing: 1.8,
-        color: "rgba(248,245,255,.45)"
+      apply(ctx, scene ? scene.momentRow(index) : null, function () {
+        const rowY = y + 52 + index * 82;
+        drawText(ctx, fmtClock(moment.at), x + 24, rowY + 50, {
+          size: 18,
+          weight: 600,
+          spacing: 0.6,
+          color: TEAL
+        });
+        drawIcon(ctx, moment.kind, x + 130, rowY + 41, 26, VIOLET);
+        drawText(ctx, moment.title, x + 176, rowY + 38, {
+          size: 28,
+          weight: 650,
+          family: DISPLAY,
+          spacing: -0.6,
+          color: INK,
+          maxWidth: 560
+        });
+        drawText(ctx, String(moment.sub || "").toUpperCase(), x + 176, rowY + 59, {
+          size: 10.5,
+          weight: 500,
+          spacing: 1.8,
+          color: "rgba(248,245,255,.45)"
+        });
       });
     });
   }
 
-  function drawGifters(ctx, session, options) {
+  function drawGifters(ctx, session, options, scene) {
     const x = PAD;
     const y = 1228;
     const width = 908;
     const height = 300;
-    drawGlass(ctx, x, y, width, height, 24);
-
-    drawText(ctx, "TOP GIFTERS", x + 24, y + 36, {
-      size: 11,
-      weight: 600,
-      spacing: 2,
-      color: MUTED
-    });
-    drawText(ctx, "COINS", x + width - 24, y + 36, {
-      size: 10,
-      weight: 600,
-      spacing: 1.6,
-      color: MUTED,
-      align: "right"
-    });
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(x + 24, y + 52);
-    ctx.lineTo(x + width - 24, y + 52);
-    ctx.strokeStyle = "rgba(255,255,255,.09)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.restore();
-
     const gifters = Array.isArray(session.topGifters) ? session.topGifters.slice(0, 3) : [];
-    if (!gifters.length) {
-      drawIcon(ctx, "gift", 540, y + 150, 30, VIOLET);
-      drawText(ctx, "NO GIFTERS YET", 540, y + 212, {
-        size: 30,
-        weight: 650,
-        family: DISPLAY,
-        spacing: -0.8,
-        color: INK,
-        align: "center"
+    const panel = scene ? scene.giftersPanel : null;
+
+    apply(ctx, panel, function () {
+      drawGlass(ctx, x, y, width, height, 24);
+
+      drawText(ctx, "TOP GIFTERS", x + 24, y + 36, {
+        size: 11,
+        weight: 600,
+        spacing: 2,
+        color: MUTED
       });
-      drawText(ctx, "The next one is theirs.", 540, y + 246, {
-        size: 14,
-        weight: 500,
+      drawText(ctx, "COINS", x + width - 24, y + 36, {
+        size: 10,
+        weight: 600,
+        spacing: 1.6,
         color: MUTED,
-        align: "center"
+        align: "right"
+      });
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x + 24, y + 52);
+      ctx.lineTo(x + width - 24, y + 52);
+      ctx.strokeStyle = "rgba(255,255,255,.09)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    if (!gifters.length) {
+      apply(ctx, panel, function () {
+        drawIcon(ctx, "gift", 540, y + 150, 30, VIOLET);
+        drawText(ctx, "NO GIFTERS YET", 540, y + 212, {
+          size: 30,
+          weight: 650,
+          family: DISPLAY,
+          spacing: -0.8,
+          color: INK,
+          align: "center"
+        });
+        drawText(ctx, "The next one is theirs.", 540, y + 246, {
+          size: 14,
+          weight: 500,
+          color: MUTED,
+          align: "center"
+        });
       });
       return;
     }
 
     gifters.forEach(function (gifter, index) {
-      const rowY = y + 52 + index * 82;
-      drawText(ctx, pad2(index + 1), x + 24, rowY + 50, {
-        size: 22,
-        weight: 700,
-        spacing: 0.4,
-        color: INK
-      });
+      apply(ctx, scene ? scene.gifterRow(index) : null, function () {
+        const rowY = y + 52 + index * 82;
+        drawText(ctx, pad2(index + 1), x + 24, rowY + 50, {
+          size: 22,
+          weight: 700,
+          spacing: 0.4,
+          color: INK
+        });
 
-      const cx = x + 118;
-      const cy = rowY + 41;
-      const avatar = ctx.createLinearGradient(cx - 24, cy - 24, cx + 24, cy + 24);
-      avatar.addColorStop(0, "#5eead4");
-      avatar.addColorStop(0.58, "#a78bfa");
-      avatar.addColorStop(1, "#fb7185");
+        const cx = x + 118;
+        const cy = rowY + 41;
+        const avatar = ctx.createLinearGradient(cx - 24, cy - 24, cx + 24, cy + 24);
+        avatar.addColorStop(0, "#5eead4");
+        avatar.addColorStop(0.58, "#a78bfa");
+        avatar.addColorStop(1, "#fb7185");
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+        ctx.fillStyle = avatar;
+        ctx.fill();
+        ctx.restore();
+
+        const visibleName = options.hideNames ? "Hidden" : (gifter.name || "viewer");
+        const initial = options.hideNames ? "?" : (Array.from(visibleName.trim())[0] || "?").toUpperCase();
+        drawText(ctx, initial, cx, cy + 6, {
+          size: 17,
+          weight: 700,
+          color: "#070714",
+          align: "center"
+        });
+
+        drawText(ctx, visibleName, x + 158, rowY + 50, {
+          size: 28,
+          weight: 650,
+          family: DISPLAY,
+          spacing: -0.6,
+          color: INK,
+          maxWidth: 430
+        });
+
+        const amount = options.hideTotals ? "—" : fmtNumber(gifter.coins);
+        drawText(ctx, amount, x + width - 24, rowY + 50, {
+          size: 28,
+          weight: 600,
+          spacing: -0.4,
+          color: INK,
+          align: "right"
+        });
+      });
+    });
+  }
+
+  function drawClosing(ctx, payload, scene) {
+    apply(ctx, scene ? scene.closing : null, function () {
       ctx.save();
       ctx.beginPath();
-      ctx.arc(cx, cy, 24, 0, Math.PI * 2);
-      ctx.fillStyle = avatar;
-      ctx.fill();
+      ctx.moveTo(PAD, 1638);
+      ctx.lineTo(W - PAD, 1638);
+      ctx.strokeStyle = "rgba(255,255,255,.12)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
       ctx.restore();
 
-      const visibleName = options.hideNames ? "Hidden" : (gifter.name || "viewer");
-      const initial = options.hideNames ? "?" : visibleName.trim().charAt(0).toUpperCase();
-      drawText(ctx, initial, cx, cy + 6, {
-        size: 17,
+      drawText(ctx, "BEFORE YOU GO", PAD, 1684, {
+        size: 11,
         weight: 700,
-        color: "#070714",
-        align: "center"
+        spacing: 2.2,
+        color: TEAL
       });
-
-      drawText(ctx, visibleName, x + 158, rowY + 50, {
-        size: 28,
+      drawText(ctx, "THANKS FOR WATCHING.", PAD, 1734, {
+        size: 44,
         weight: 650,
         family: DISPLAY,
-        spacing: -0.6,
-        color: INK,
-        maxWidth: 430
+        spacing: -1.4,
+        color: INK
       });
+      const handle = payload.username || "yourhandle";
+      drawText(ctx, "Follow @" + handle + " for the next live.", PAD, 1778, {
+        size: 14,
+        weight: 500,
+        spacing: 0.2,
+        color: MUTED
+      });
+    });
+  }
 
-      const amount = options.hideTotals ? "—" : fmtNumber(gifter.coins);
-      drawText(ctx, amount, x + width - 24, rowY + 50, {
-        size: 28,
+  function drawFooter(ctx, payload, date, scene) {
+    apply(ctx, scene ? scene.footer : null, function () {
+      const handle = "@" + (payload.username || "yourhandle");
+      drawText(ctx, handle.toUpperCase(), PAD, 1852, {
+        size: 10,
         weight: 600,
-        spacing: -0.4,
-        color: INK,
+        spacing: 1.8,
+        color: FAINT
+      });
+      drawText(ctx, date, 540, 1852, {
+        size: 10,
+        weight: 600,
+        spacing: 1.8,
+        color: FAINT,
+        align: "center"
+      });
+      drawText(ctx, "HYPE", W - PAD, 1852, {
+        size: 10,
+        weight: 700,
+        spacing: 2.4,
+        color: TEAL,
         align: "right"
       });
     });
   }
 
-  function drawClosing(ctx, payload) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(PAD, 1638);
-    ctx.lineTo(W - PAD, 1638);
-    ctx.strokeStyle = "rgba(255,255,255,.12)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.restore();
-
-    drawText(ctx, "BEFORE YOU GO", PAD, 1684, {
-      size: 11,
-      weight: 700,
-      spacing: 2.2,
-      color: TEAL
-    });
-    drawText(ctx, "THANKS FOR WATCHING.", PAD, 1734, {
-      size: 44,
-      weight: 650,
-      family: DISPLAY,
-      spacing: -1.4,
-      color: INK
-    });
-    const handle = payload.username || "yourhandle";
-    drawText(ctx, "Follow @" + handle + " for the next live.", PAD, 1778, {
-      size: 14,
-      weight: 500,
-      spacing: 0.2,
-      color: MUTED
-    });
-  }
-
-  function drawFooter(ctx, payload, date) {
-    const handle = "@" + (payload.username || "yourhandle");
-    drawText(ctx, handle.toUpperCase(), PAD, 1852, {
-      size: 10,
-      weight: 600,
-      spacing: 1.8,
-      color: FAINT
-    });
-    drawText(ctx, date, 540, 1852, {
-      size: 10,
-      weight: 600,
-      spacing: 1.8,
-      color: FAINT,
-      align: "center"
-    });
-    drawText(ctx, "HYPE", W - PAD, 1852, {
-      size: 10,
-      weight: 700,
-      spacing: 2.4,
-      color: TEAL,
-      align: "right"
-    });
-  }
-
-  function render(canvas, payload, options) {
+  function renderFrame(canvas, payload, options, elapsed) {
     const opts = options || {};
     const ctx = canvas.getContext("2d");
     const data = payload || {};
     const session = data.session || {};
     const date = fmtDate(session.startedAt || Date.now());
+    const t = Math.max(0, Math.min(REEL_MS, Number(elapsed) || 0)) / 1000;
+    const scene = sceneAt(t);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
     drawBackdrop(ctx);
-    drawGhost(ctx);
-    drawHeader(ctx, data.username, date);
-    drawHero(ctx, data, opts);
-    drawStats(ctx, session);
-    drawMoments(ctx, session, opts.hideNames);
-    drawGifters(ctx, session, opts);
-    drawClosing(ctx, data);
-    drawFooter(ctx, data, date);
+    drawGhost(ctx, scene);
+    drawHeader(ctx, data.username, date, scene);
+    drawHero(ctx, data, opts, scene);
+    drawStats(ctx, session, scene);
+    drawMoments(ctx, session, opts.hideNames, scene);
+    drawGifters(ctx, session, opts, scene);
+    drawClosing(ctx, data, scene);
+    drawFooter(ctx, data, date, scene);
+  }
+
+  function render(canvas, payload, options) {
+    renderFrame(canvas, payload, options, REEL_MS);
+  }
+
+  async function recordReelMp4(canvas, payload, options, onProgress) {
+    if (typeof VideoEncoder === "undefined" || !window.Mp4Muxer) {
+      throw new Error("WebCodecs is not available");
+    }
+    const candidates = ["avc1.42002A", "avc1.4D402A", "avc1.64002A"];
+    let config = null;
+    for (const codec of candidates) {
+      const candidate = {
+        codec: codec,
+        width: W,
+        height: H,
+        bitrate: 8000000,
+        framerate: 30
+      };
+      try {
+        const support = await VideoEncoder.isConfigSupported(candidate);
+        if (support && support.supported) {
+          config = support.config || candidate;
+          break;
+        }
+      } catch (error) {
+        // Try the next profile.
+      }
+    }
+    if (!config) throw new Error("H.264 encoding is not supported");
+
+    const target = new Mp4Muxer.ArrayBufferTarget();
+    const muxer = new Mp4Muxer.Muxer({
+      target: target,
+      video: { codec: "avc", width: W, height: H },
+      fastStart: "in-memory"
+    });
+    let failure = null;
+    const encoder = new VideoEncoder({
+      output: function (chunk, meta) {
+        try {
+          muxer.addVideoChunk(chunk, meta);
+        } catch (error) {
+          failure = failure || error;
+        }
+      },
+      error: function (error) {
+        failure = failure || error;
+      }
+    });
+    encoder.configure(config);
+
+    const frameDuration = 1000000 / 30;
+    const frames = Math.ceil((REEL_MS / 1000) * 30) + 12;
+    try {
+    for (let index = 0; index < frames; index += 1) {
+      if (failure) throw failure;
+      const elapsed = Math.min(REEL_MS, (index / 30) * 1000);
+      renderFrame(canvas, payload, options, elapsed);
+      const frame = new VideoFrame(canvas, {
+        timestamp: Math.round(index * frameDuration),
+        duration: Math.round(frameDuration)
+      });
+      encoder.encode(frame, { keyFrame: index % 60 === 0 });
+      frame.close();
+
+      if (index % 3 === 0) {
+        if (onProgress) onProgress(Math.min(1, index / (frames - 1)));
+        await new Promise(function (resolve) { setTimeout(resolve, 0); });
+      }
+      while (encoder.encodeQueueSize > 8) {
+        await new Promise(function (resolve) { setTimeout(resolve, 4); });
+      }
+    }
+    await encoder.flush();
+    } finally {
+      if (encoder.state !== "closed") encoder.close();
+    }
+    if (failure) throw failure;
+    muxer.finalize();
+    return {
+      blob: new Blob([target.buffer], { type: "video/mp4" }),
+      mime: "video/mp4"
+    };
+  }
+
+  async function recordReel(canvas, payload, options, onProgress) {
+    if (typeof VideoEncoder !== "undefined" && window.Mp4Muxer) {
+      try {
+        return await recordReelMp4(canvas, payload, options, onProgress);
+      } catch (error) {
+        console.warn("[recap] WebCodecs reel failed, falling back to MediaRecorder", error);
+      }
+    }
+    if (!canvas.captureStream || typeof MediaRecorder === "undefined") {
+      throw new Error("Video recording is not available in this browser");
+    }
+    const types = [
+      "video/mp4;codecs=avc1.42E01E",
+      "video/mp4",
+      "video/webm;codecs=vp9",
+      "video/webm"
+    ];
+    const mime = types.find(function (type) {
+      return MediaRecorder.isTypeSupported(type);
+    });
+    if (!mime) throw new Error("No supported video encoder");
+
+    renderFrame(canvas, payload, options, 0);
+    let stream = canvas.captureStream(0);
+    let track = stream.getVideoTracks()[0];
+    if (!track) {
+      stream = canvas.captureStream(30);
+      track = stream.getVideoTracks()[0];
+    }
+    const recorder = new MediaRecorder(stream, {
+      mimeType: mime,
+      videoBitsPerSecond: 8000000
+    });
+    const chunks = [];
+    const finished = new Promise(function (resolve, reject) {
+      recorder.ondataavailable = function (event) {
+        if (event.data && event.data.size) chunks.push(event.data);
+      };
+      recorder.onstop = function () { resolve(); };
+      recorder.onerror = function (event) {
+        reject(event.error || new Error("Recording failed"));
+      };
+    });
+
+    recorder.start();
+    const started = performance.now();
+    const frameInterval = 1000 / 30;
+    let lastFrame = -Infinity;
+    let holdUntil = 0;
+    const requestFrame = function () {
+      if (!track || typeof track.requestFrame !== "function") return;
+      try { track.requestFrame(); } catch (error) { /* track already closed */ }
+    };
+
+    await new Promise(function (resolve) {
+      function frame(now) {
+        const elapsed = Math.min(REEL_MS, now - started);
+        if (elapsed >= REEL_MS) {
+          if (!holdUntil) holdUntil = now + 400;
+          renderFrame(canvas, payload, options, REEL_MS);
+          requestFrame();
+          if (now < holdUntil) {
+            requestAnimationFrame(frame);
+          } else {
+            resolve();
+          }
+          return;
+        }
+        if (now - lastFrame >= frameInterval) {
+          lastFrame = now;
+          renderFrame(canvas, payload, options, elapsed);
+          requestFrame();
+          if (onProgress) onProgress(elapsed / REEL_MS);
+        }
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    });
+    recorder.stop();
+    await finished;
+    stream.getTracks().forEach(function (track) { track.stop(); });
+
+    const type = mime.split(";")[0];
+    return { blob: new Blob(chunks, { type: type }), mime: type };
   }
 
   function toBlob(canvas) {
@@ -676,11 +938,14 @@
 
   window.HypeRecap = {
     render: render,
+    renderFrame: renderFrame,
+    recordReel: recordReel,
     toBlob: toBlob,
     fontsReady: fontsReady,
     sample: sample,
     formatNumber: fmtNumber,
     formatDuration: fmtDuration,
+    reelMs: REEL_MS,
     width: W,
     height: H
   };
